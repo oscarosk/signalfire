@@ -149,13 +149,54 @@ def test_parse_result_tolerates_code_fences():
 
 
 def test_few_shot_examples_are_valid():
-    assert PROMPT_VERSION
-    assert {ex["category"] for _, ex in FEW_SHOT} >= {
-        "requests_or_urgent_needs",
-        "injured_or_dead_people",
-        "missing_or_found_people",
-        "sympathy_and_support",
-    }
+    assert PROMPT_VERSION == "cat-v2"
+    categories = [ex["category"] for _, ex in FEW_SHOT]
+    # one example per category that has usable train rows, plus three extra
+    # requests_or_urgent_needs examples (supply drive, collection point,
+    # volunteer call)
+    assert categories.count("requests_or_urgent_needs") == 4
+    assert len(categories) == len(set(categories)) + 3
+    assert "missing_or_found_people" in categories
     for text, ex in FEW_SHOT:
         assert "@" not in text and "http" not in text
         parse_result(json.dumps(ex))  # each example matches the schema
+
+
+def test_cached_tokens_are_split_out_of_input_tokens():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "glm-5p3",
+                "choices": [{"message": {"role": "assistant", "content": json.dumps(REPLY)}}],
+                "usage": {"prompt_tokens": 500, "completion_tokens": 87, "cached_tokens": 400},
+            },
+        )
+
+    async def run():
+        async with make_client(handler) as client:
+            return await client.call_raw("Need water in Aluva", effort="low")
+
+    raw = asyncio.run(run())
+    assert raw.input_tokens == 100
+    assert raw.cached_tokens == 400
+    assert raw.record().cached_tokens == 400
+
+
+def test_claude_reviewer_request_has_cacheable_prefix():
+    from signalfire.classify import SYSTEM_PROMPT, ClaudeReviewer
+
+    reviewer = ClaudeReviewer(api_key="test-key")
+    system, messages = reviewer.build_request("Need water in Aluva")
+    other_system, other_messages = reviewer.build_request("Another post entirely")
+
+    assert [b["text"] for b in system] == [SYSTEM_PROMPT]
+    assert system[0]["cache_control"] == {"type": "ephemeral"}
+    assert len(messages) == 2 * len(FEW_SHOT) + 1
+    # the fixed prefix (all few-shot turns) is byte-identical across calls
+    assert messages[:-1] == other_messages[:-1]
+    last_fixed = messages[-2]["content"]
+    assert isinstance(last_fixed, list)
+    assert last_fixed[0]["cache_control"] == {"type": "ephemeral"}
+    assert messages[-1]["role"] == "user"
+    assert other_system == system

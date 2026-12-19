@@ -9,6 +9,7 @@ look.
 from __future__ import annotations
 
 import html
+import os
 import re
 from typing import Literal
 
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 from signalfire.classify import (
     CallRecord,
     ClassificationError,
+    ClaudeReviewer,
     FireworksClassifier,
     TriageResult,
 )
@@ -97,9 +99,21 @@ def escalation_reasons(
     return reasons
 
 
-def route(final: TriageResult, threshold: float = DEFAULT_THRESHOLD) -> Literal["board", "store"]:
-    """Board = shown to a human. Everything else is stored and searchable."""
+def route(
+    final: TriageResult,
+    threshold: float = DEFAULT_THRESHOLD,
+    *,
+    rule: Literal["a", "b"] = "a",
+    safety_net_fired: bool = False,
+) -> Literal["board", "store"]:
+    """Board = shown to a human. Everything else is stored and searchable.
+
+    Rule (a): final P1, an excluded category, or low confidence.
+    Rule (b): rule (a) or the safety net fired on this message.
+    """
     if final.priority == "P1" or final.priority is None or final.confidence < threshold:
+        return "board"
+    if rule == "b" and safety_net_fired:
         return "board"
     return "store"
 
@@ -116,17 +130,31 @@ class PipelineOutcome(BaseModel):
     safety_net_triggers: list[str]
     route: Literal["board", "store"]
     latency_ms: float
+    review: TriageResult | None = None
+    review_record: CallRecord | None = None
+    review_reasons: list[str] = []
+    review_error: str | None = None
 
 
 class Pipeline:
     def __init__(
         self,
         classifier: FireworksClassifier | None = None,
+        reviewer: ClaudeReviewer | None = None,
         threshold: float = DEFAULT_THRESHOLD,
+        rule: Literal["a", "b"] = "a",
     ) -> None:
         self._owns_classifier = classifier is None
         self.classifier = classifier or FireworksClassifier()
+        self._owns_reviewer = reviewer is None and bool(
+            os.environ.get("ANTHROPIC_API_KEY")
+        )
+        # No Anthropic key -> the optional Claude reviewer stage is skipped.
+        self.reviewer = reviewer if reviewer is not None else (
+            ClaudeReviewer() if self._owns_reviewer else None
+        )
         self.threshold = threshold
+        self.rule = rule
 
     async def __aenter__(self) -> "Pipeline":
         return self
@@ -137,6 +165,8 @@ class Pipeline:
     async def aclose(self) -> None:
         if self._owns_classifier:
             await self.classifier.aclose()
+        if self._owns_reviewer and self.reviewer is not None:
+            await self.reviewer.aclose()
 
     async def process(
         self,
@@ -145,6 +175,7 @@ class Pipeline:
         *,
         threshold: float | None = None,
         always_second_pass: bool = False,
+        rule: Literal["a", "b"] | None = None,
     ) -> PipelineOutcome:
         """Run one message through the pipeline.
 
@@ -153,6 +184,7 @@ class Pipeline:
         threshold without new API calls. ``escalated`` still reflects the rule.
         """
         limit = self.threshold if threshold is None else threshold
+        routing = self.rule if rule is None else rule
         text = clean(raw_text)
         triggers = safety_net_triggers(text)
 
@@ -168,6 +200,26 @@ class Pipeline:
 
         final = second.result if escalated and second is not None else first.result
         latency = first.record.latency_ms + (second.record.latency_ms if second else 0.0)
+
+        # Third stage: Claude reviewer. Only when the message still looks urgent
+        # (safety net fired or possibly_urgent) but the final category is not P1.
+        review_reasons: list[str] = []
+        if final.priority != "P1" and (triggers or final.possibly_urgent):
+            review_reasons = [name for name, on in
+                              (("safety_net", bool(triggers)), ("possibly_urgent", final.possibly_urgent)) if on]
+        review = None
+        review_error = None
+        if review_reasons:
+            if self.reviewer is None:
+                review_error = "Claude reviewer unavailable (no ANTHROPIC_API_KEY)"
+            else:
+                try:
+                    review = await self.reviewer.classify(text, arm="A")
+                    final = review.result
+                    latency += review.record.latency_ms
+                except Exception as exc:  # reviewer failure keeps the pipeline answer
+                    review_error = f"claude reviewer failed: {exc}"
+
         return PipelineOutcome(
             id=str(tweet_id),
             text=text,
@@ -178,8 +230,12 @@ class Pipeline:
             escalated=escalated,
             escalate_reasons=reasons,
             safety_net_triggers=triggers,
-            route=route(final, limit),
+            route=route(final, limit, rule=routing, safety_net_fired=bool(triggers)),
             latency_ms=latency,
+            review=review.result if review else None,
+            review_record=review.record if review else None,
+            review_reasons=review_reasons,
+            review_error=review_error,
         )
 
 

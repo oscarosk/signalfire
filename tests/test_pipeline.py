@@ -58,3 +58,89 @@ def test_route():
     assert route(result(confidence=0.5), 0.8) == "board"
     assert route(result(confidence=0.95), 0.8) == "store"
     assert route(result(category="dont_know_cant_judge", confidence=0.99), 0.8) == "board"
+
+
+def test_route_rule_b_boards_safety_net_hits():
+    confident_p2 = result(confidence=0.95)  # would be stored under rule a
+    assert route(confident_p2, 0.8) == "store"
+    assert route(confident_p2, 0.8, rule="a", safety_net_fired=True) == "store"
+    assert route(confident_p2, 0.8, rule="b", safety_net_fired=True) == "board"
+    assert route(confident_p2, 0.8, rule="b", safety_net_fired=False) == "store"
+
+
+def _classification(category: str, confidence: float, possibly_urgent: bool):
+    from signalfire.classify import CallRecord, Classification
+
+    triage = result(
+        category=category, confidence=confidence, possibly_urgent=possibly_urgent
+    )
+    record = CallRecord(
+        model="stub", latency_ms=1.0, input_tokens=1, output_tokens=1, effort="low"
+    )
+    return Classification(result=triage, record=record)
+
+
+class StubClassifier:
+    def __init__(self, category, confidence, possibly_urgent):
+        self.category, self.confidence, self.possibly_urgent = category, confidence, possibly_urgent
+
+    async def classify(self, text, *, effort="low", previous=None, arm="A"):
+        return _classification(self.category, self.confidence, self.possibly_urgent)
+
+    async def aclose(self):
+        pass
+
+
+class StubReviewer:
+    def __init__(self, category):
+        self.category = category
+        self.calls = 0
+
+    async def classify(self, text, *, arm="A"):
+        self.calls += 1
+        return _classification(self.category, 0.9, False)
+
+    async def aclose(self):
+        pass
+
+
+def test_reviewer_only_runs_when_urgent_but_not_p1():
+    import asyncio
+
+    from signalfire.pipeline import Pipeline
+
+    async def run(classifier, reviewer, text):
+        async with Pipeline(classifier=classifier, reviewer=reviewer) as pipeline:
+            return await pipeline.process("1", text)
+
+    # safety net fired (phone number) but confident non-P1 -> reviewer runs and wins
+    classifier = StubClassifier("rescue_volunteering_or_donation_effort", 0.95, False)
+    reviewer = StubReviewer("requests_or_urgent_needs")
+    out = asyncio.run(run(classifier, reviewer, "collection centre, call 9847556550"))
+    assert reviewer.calls == 1
+    assert out.review.category == "requests_or_urgent_needs"
+    assert out.final.category == "requests_or_urgent_needs"
+    assert out.review_reasons == ["safety_net"]
+    assert out.route == "board"
+
+    # no triggers, no possibly_urgent, confident non-P1 -> no reviewer call
+    classifier = StubClassifier("sympathy_and_support", 0.95, False)
+    reviewer = StubReviewer("requests_or_urgent_needs")
+    out = asyncio.run(run(classifier, reviewer, "praying for Kerala"))
+    assert reviewer.calls == 0
+    assert out.review is None
+    assert out.route == "store"
+
+    # final is P1 -> no reviewer even though the safety net fired
+    classifier = StubClassifier("requests_or_urgent_needs", 0.95, True)
+    reviewer = StubReviewer("sympathy_and_support")
+    out = asyncio.run(run(classifier, reviewer, "need boats, call 9847556550"))
+    assert reviewer.calls == 0
+    assert out.final.category == "requests_or_urgent_needs"
+
+    # possibly_urgent non-P1 with no triggers -> reviewer runs
+    classifier = StubClassifier("other_relevant_information", 0.95, True)
+    reviewer = StubReviewer("requests_or_urgent_needs")
+    out = asyncio.run(run(classifier, reviewer, "unclear post about camps"))
+    assert reviewer.calls == 1
+    assert out.review_reasons == ["possibly_urgent"]

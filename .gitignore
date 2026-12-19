@@ -26,3 +26,5 @@ Thumbs.db
 # Local evaluation outputs (derived from the HumAID data; do not redistribute)
 results/dev_cache.jsonl
 results/dev_eval.log
+results/claude_check.jsonl
+results/dev_eval.json
