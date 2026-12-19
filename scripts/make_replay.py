@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 from bench.dev_eval import call_cost, load_prices  # noqa: E402
 from signalfire.classify import PROMPT_VERSION, RawResponse, parse_result  # noqa: E402
 from signalfire.data import LABEL_MAP, tweet_timestamp  # noqa: E402
+from signalfire.display import display_text  # noqa: E402
 from signalfire.pipeline import clean, escalation_reasons, safety_net_triggers  # noqa: E402
 
 RUNS = ROOT / "results" / "runs"
@@ -103,6 +104,11 @@ def main() -> None:
         lines.append({
             "id": rec["id"],
             "text": text,
+            # Display only: mojibake fixed with ftfy, unshowable chars dropped.
+            # The pipeline and the model always see "text".
+            "display_text": display_text(text),
+            "true_label": rec.get("true_label"),
+            "true_priority": rec.get("true_priority"),
             "timestamp": tweet_timestamp(rec["id"]).isoformat(),
             "route": rec["route"],
             "lane": rec["lane"],

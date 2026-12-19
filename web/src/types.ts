@@ -33,12 +33,18 @@ export interface PathStep {
 export interface MessageEventT {
   id: string;
   text: string;
+  display_text?: string;
+  true_label?: string | null;
+  true_priority?: string | null;
   timestamp: string;
 }
 
 export interface CardEvent {
   id: string;
   text: string;
+  display_text?: string;
+  true_label?: string | null;
+  true_priority?: string | null;
   timestamp: string;
   lane: string;
   priority: string | null;
@@ -72,6 +78,9 @@ export interface CounterEvent {
 export interface FeedItem {
   id: string;
   text: string;
+  display_text?: string;
+  true_label?: string | null;
+  true_priority?: string | null;
   timestamp: string;
 }
 
@@ -109,6 +118,13 @@ export interface Benchmark {
       n: number;
     };
     arm_a_missed_board_p1: { count: number };
+    arm_a_board_p1_specific: {
+      count: number;
+      total: number;
+      cards_specific: number;
+      cards_total: number;
+      definition: string;
+    };
   };
   notes: string[];
 }

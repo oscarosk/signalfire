@@ -44,6 +44,27 @@ export function displayText(text: string): string {
     .trim();
 }
 
+const STATE_WORDS = new Set(["kerala", "india", "state", "south", "southern"]);
+
+// A card is "Specific" when the extracted place is more specific than the
+// state (present and not made only of state-level words such as Kerala /
+// India) AND it has a need, people count or contact.
+export function isSpecific(card: {
+  place: string | null;
+  need: string | null;
+  people_count: number | null;
+  contact: string | null;
+}): boolean {
+  const words = (card.place ?? "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const placeMoreSpecific = words.some((w) => !STATE_WORDS.has(w));
+  const hasDetail = !!card.need || card.people_count != null || !!card.contact;
+  return placeMoreSpecific && hasDetail;
+}
+
 export function fmtClock(iso: string): string {
   if (!iso) return "";
   const d = new Date(iso);

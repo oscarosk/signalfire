@@ -123,7 +123,7 @@ export default function DetailPanel({ card, onClose }: Props) {
         </div>
 
         <div className="space-y-4 px-4 py-4 text-[14px]">
-          <p className="text-[15px] leading-snug text-stone-800">{displayText(card.text)}</p>
+          <p className="text-[15px] leading-snug text-stone-800">{displayText(card.display_text ?? card.text)}</p>
 
           <section className="rounded-lg border border-stone-200 p-3">
             <StepTitle n="1" title="First pass" />

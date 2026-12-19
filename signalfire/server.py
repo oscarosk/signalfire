@@ -37,6 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from bench.dev_eval import call_cost, load_prices
 from signalfire.classify import RawResponse
 from signalfire.data import load_split
+from signalfire.display import display_text
 from signalfire.pipeline import Pipeline, clean
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -175,6 +176,9 @@ def card_payload(rec: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": rec["id"],
         "text": rec["text"],
+        "display_text": rec.get("display_text") or display_text(rec["text"]),
+        "true_label": rec.get("true_label"),
+        "true_priority": rec.get("true_priority"),
         "timestamp": rec["timestamp"],
         "lane": rec["lane"],
         "priority": rec.get("priority"),
@@ -220,6 +224,7 @@ def outcome_to_replay_record(outcome, prices: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": outcome.id,
         "text": outcome.text,
+        "display_text": display_text(outcome.text),
         "timestamp": "",
         "route": outcome.route,
         "lane": outcome.lane,
@@ -276,7 +281,10 @@ async def cached_stream(rate: float) -> AsyncIterator[str]:
             cost_usd=rec["cost_usd"],
         )
         yield sse("message", {
-            "id": rec["id"], "text": rec["text"], "timestamp": rec["timestamp"],
+            "id": rec["id"], "text": rec["text"],
+            "display_text": rec.get("display_text") or display_text(rec["text"]),
+            "true_label": rec.get("true_label"), "true_priority": rec.get("true_priority"),
+            "timestamp": rec["timestamp"],
         })
         if rec["route"] == "board":
             counters.cards += 1
@@ -303,11 +311,14 @@ async def live_stream(rate: float) -> AsyncIterator[str]:
             counters.stamp()
             yield sse("message", {
                 "id": m.tweet_id, "text": clean(m.text),
+                "display_text": display_text(clean(m.text)),
+                "true_label": m.label, "true_priority": m.priority,
                 "timestamp": m.timestamp.isoformat(),
             })
             outcome = await pipeline.process(m.tweet_id, m.text)
             rec = outcome_to_replay_record(outcome, prices)
             rec["timestamp"] = m.timestamp.isoformat()
+            rec["true_label"], rec["true_priority"] = m.label, m.priority
             counters.note_message(
                 records=rec["records"],
                 latency_ms=rec["latency_ms"],

@@ -98,6 +98,15 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
               . Without the reviewer (arm D): recall {pct(d.p1_recall)} ({d.tp}/{d.p1_true}), on board{" "}
               {d.p1_on_board}/{d.p1_true}, {fmtUsd(d.est_cost_per_1k_usd)} per 1,000.
             </p>
+            {bench.comparisons.arm_a_board_p1_specific && (
+              <p data-specific-note className="mt-2 rounded-md border border-stone-200 bg-stone-50 p-2 text-[12px] leading-snug text-stone-600">
+                <span className="font-semibold text-stone-800">
+                  Specific urgent posts on the board: {bench.comparisons.arm_a_board_p1_specific.count} /{" "}
+                  {bench.comparisons.arm_a_board_p1_specific.total}
+                </span>{" "}
+                true P1 posts are specific. {bench.comparisons.arm_a_board_p1_specific.definition}
+              </p>
+            )}
           </section>
 
           <section>
@@ -140,7 +149,15 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
                       <td className="py-1.5 pr-2 whitespace-nowrap">{pct(m.board_load)}</td>
                       <td className="py-1.5 pr-2 whitespace-nowrap">{pct(m.p1_precision)}</td>
                       <td className="py-1.5 pr-2 whitespace-nowrap">{fmtUsd(m.est_cost_per_1k_usd)}</td>
-                      <td className="py-1.5 whitespace-nowrap">{fmtMs(m.time_to_flag_ms_median)}</td>
+                      <td className="py-1.5 whitespace-nowrap">
+                        {k === "B" ? (
+                          <span data-batch-latency className="text-stone-500">
+                            batch (not comparable)
+                          </span>
+                        ) : (
+                          fmtMs(m.time_to_flag_ms_median)
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardEvent, CounterEvent, FeedItem, Summary } from "./types";
-import { displayText, fmtMs, fmtPct, fmtUsd } from "./format";
+import { displayText, fmtMs, fmtPct, fmtUsd, isSpecific } from "./format";
 import CardView from "./components/CardView";
 import DetailPanel from "./components/DetailPanel";
 import ReportDrawer from "./components/ReportDrawer";
@@ -19,17 +19,115 @@ const SPEEDS = [
 const BASE_RATE = 20; // posts per second at 1×
 const TICK_MS = 50;
 
-const LANES = [
-  { id: "urgent_request", title: "Urgent request", urgent: true },
-  { id: "injured", title: "Injured or dead", urgent: false },
-  { id: "missing_found", title: "Missing or found", urgent: false },
-  { id: "needs_human_check", title: "Needs human check", urgent: false },
-  { id: "other_board", title: "Low confidence — other", urgent: false },
-] as const;
+interface LaneDef {
+  id: string;
+  title: string;
+  urgent?: boolean;
+}
+
+// Main-area columns: the urgent lane is wider, and Missing or found and Needs
+// human check share one stacked column so everything fits 1280×720.
+const LANE_COLUMNS: { widthClass: string; lanes: LaneDef[] }[] = [
+  { widthClass: "flex-[1.65]", lanes: [{ id: "urgent_request", title: "Urgent request", urgent: true }] },
+  { widthClass: "flex-1", lanes: [{ id: "injured", title: "Injured or dead" }] },
+  {
+    widthClass: "flex-1",
+    lanes: [
+      { id: "missing_found", title: "Missing or found" },
+      { id: "needs_human_check", title: "Needs human check" },
+    ],
+  },
+  { widthClass: "flex-1", lanes: [{ id: "other_board", title: "Low confidence — other" }] },
+];
 
 function laneOf(card: CardEvent): string {
   const known = ["urgent_request", "injured", "missing_found", "needs_human_check"];
   return known.includes(card.lane) ? card.lane : "other_board";
+}
+
+interface LaneProps {
+  lane: LaneDef;
+  cards: CardEvent[];
+  decisions: Record<string, "confirmed" | "dismissed">;
+  showLabels: boolean;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onDecide: (id: string, decision: "confirmed" | "dismissed" | null) => void;
+  onOpen: (card: CardEvent) => void;
+}
+
+function Lane({ lane, cards, decisions, showLabels, expanded, onToggleExpand, onDecide, onOpen }: LaneProps) {
+  const laneCards = cards.filter((card) => laneOf(card) === lane.id);
+  const specific = laneCards.filter(isSpecific);
+  const general = laneCards.filter((card) => !isSpecific(card));
+  const emptyText =
+    lane.id === "needs_human_check"
+      ? "No model errors in this run."
+      : lane.id === "missing_found"
+        ? "No missing-or-found posts in this replay."
+        : "No cards yet.";
+  return (
+    <div
+      data-lane-col={lane.id}
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-stone-200/60"
+    >
+      <div className="flex shrink-0 items-center justify-between px-2.5 py-1.5">
+        <h2
+          className={[
+            "flex items-center gap-1.5 text-[13px] font-semibold",
+            lane.urgent ? "text-amber-800" : "text-stone-600",
+          ].join(" ")}
+        >
+          {lane.urgent && <span className="inline-block h-2 w-2 rounded-full bg-amber-600" />}
+          {lane.title}
+        </h2>
+        <span data-lane-count={lane.id} className="text-[12px] text-stone-500">
+          {laneCards.length}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto px-1.5 pb-2">
+        {laneCards.length === 0 && <p className="px-1 text-[12px] text-stone-400">{emptyText}</p>}
+        {specific.map((card) => (
+          <CardView
+            key={card.id}
+            card={card}
+            decision={decisions[card.id]}
+            showLabel={showLabels}
+            onDecide={onDecide}
+            onOpen={onOpen}
+          />
+        ))}
+        {general.length > 0 && (
+          <div data-general-section={lane.id}>
+            <button
+              data-general-toggle={lane.id}
+              onClick={onToggleExpand}
+              className="flex w-full items-center justify-between gap-1 rounded-md border border-stone-300 bg-stone-100 px-2 py-1.5 text-left text-[12px] font-medium text-stone-600 hover:bg-stone-200/70"
+            >
+              <span>
+                <span className="mr-1 inline-block w-2 text-stone-400">{expanded ? "▾" : "▸"}</span>
+                General appeals and reports ({general.length})
+              </span>
+            </button>
+            {expanded && (
+              <div className="mt-2 space-y-2">
+                {general.map((card) => (
+                  <CardView
+                    key={card.id}
+                    card={card}
+                    decision={decisions[card.id]}
+                    showLabel={showLabels}
+                    onDecide={onDecide}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -45,6 +143,9 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [clientRate, setClientRate] = useState(0);
+  const [showLabels, setShowLabels] = useState(false);
+  const [caught, setCaught] = useState<{ caught: number; seen: number }>({ caught: 0, seen: 0 });
+  const [expandedLanes, setExpandedLanes] = useState<Record<string, boolean>>({});
 
   const queueRef = useRef<QueueItem[]>([]);
   const esRef = useRef<EventSource | null>(null);
@@ -94,6 +195,8 @@ export default function App() {
     setCounters(null);
     setDecisions({});
     setSelected(null);
+    setCaught({ caught: 0, seen: 0 });
+    setExpandedLanes({});
     appliedTimesRef.current = [];
     setClientRate(0);
   }, []);
@@ -104,7 +207,7 @@ export default function App() {
       resetState();
       const rate = Math.min(500, BASE_RATE * mult);
       const es = new EventSource(`/stream?mode=${m}&rate=${rate}`);
-      for (const name of ["message", "card", "counter", "done"]) {
+      for (const name of ["message", "card", "counter"]) {
         es.addEventListener(name, (ev) => {
           try {
             queueRef.current.push({ event: name, data: JSON.parse((ev as MessageEvent).data) });
@@ -113,6 +216,20 @@ export default function App() {
           }
         });
       }
+      // Close the connection the moment "done" arrives: otherwise the
+      // EventSource auto-reconnects when the server ends the stream and starts
+      // feeding a second replay into the queue while the first is still draining.
+      es.addEventListener("done", (ev) => {
+        let data: unknown = {};
+        try {
+          data = JSON.parse((ev as MessageEvent).data);
+        } catch {
+          /* keep empty payload */
+        }
+        queueRef.current.push({ event: "done", data });
+        es.close();
+        if (esRef.current === es) esRef.current = null;
+      });
       es.onerror = () => {
         // EventSource retries by itself; a closed stream is handled on "done".
       };
@@ -139,17 +256,24 @@ export default function App() {
       const newCards: CardEvent[] = [];
       let counter: CounterEvent | null = null;
       let done = false;
+      let seenP1 = 0;
+      let caughtP1 = 0;
       const now = performance.now();
       for (const it of items) {
         if (it.event === "message") {
-          newFeed.push(it.data as FeedItem);
+          const msg = it.data as FeedItem;
+          newFeed.push(msg);
           appliedTimesRef.current.push(now);
+          if (msg.true_priority === "P1") seenP1 += 1;
         } else if (it.event === "card") {
-          newCards.push(it.data as CardEvent);
+          const card = it.data as CardEvent;
+          newCards.push(card);
+          if (card.true_priority === "P1") caughtP1 += 1;
         } else if (it.event === "counter") {
           counter = it.data as CounterEvent;
         } else if (it.event === "done") {
           done = true;
+          break; // nothing after "done" belongs to this replay
         }
       }
       if (newFeed.length > 0) {
@@ -162,6 +286,9 @@ export default function App() {
           for (const card of newCards) s.add(card.id);
           return s;
         });
+      }
+      if (seenP1 > 0 || caughtP1 > 0) {
+        setCaught((prev) => ({ caught: prev.caught + caughtP1, seen: prev.seen + seenP1 }));
       }
       if (counter) setCounters(counter);
       if (done) {
@@ -224,8 +351,9 @@ export default function App() {
   const totalCalls = split ? split.open + split.claude : 0;
   const openPct = split && totalCalls > 0 ? split.open / totalCalls : 0;
   const claudePct = split && totalCalls > 0 ? split.claude / totalCalls : 0;
+  const fullA = summary?.benchmark?.arms?.A;
 
-  const stats: { key: string; label: string; value: string; sub?: string }[] = [
+  const stats: { key: string; label: string; value: string; sub?: string; fullRun?: string }[] = [
     { key: "posts", label: "Posts processed", value: c ? c.messages_in.toLocaleString() : "0" },
     { key: "rate", label: "Posts / second", value: clientRate.toFixed(clientRate < 10 ? 1 : 0) },
     {
@@ -239,18 +367,20 @@ export default function App() {
       label: "Share sent to a human",
       value: c ? fmtPct(c.board_share) : "0.0%",
       sub: c ? `${c.cards}/${c.messages_in}` : undefined,
+      fullRun: fullA ? `full run: ${fmtPct(fullA.board_load)}` : undefined,
     },
     {
       key: "median",
       label: "Median time to flag",
       value: c ? fmtMs(c.p50_flag_ms) : "-",
       sub: c ? `p95 ${fmtMs(c.p95_flag_ms)}` : undefined,
+      fullRun: fullA ? `full run: ${fmtMs(fullA.time_to_flag_ms_median)}` : undefined,
     },
     {
       key: "split",
-      label: "Model split (open / Claude)",
+      label: "Model split",
       value: split ? `${Math.round(openPct * 100)}% / ${Math.round(claudePct * 100)}%` : "-",
-      sub: split ? `${split.open.toLocaleString()} open / ${split.claude.toLocaleString()} Claude calls` : undefined,
+      sub: split ? `${split.open.toLocaleString()} open · ${split.claude.toLocaleString()} Claude` : undefined,
     },
     {
       key: "cost",
@@ -259,6 +389,14 @@ export default function App() {
       sub: "public list prices",
     },
   ];
+  if (showLabels) {
+    stats.push({
+      key: "caught",
+      label: "Truly urgent caught",
+      value: `${caught.caught} / ${caught.seen}`,
+      sub: fullA ? `so far · final ${fullA.p1_on_board} / ${fullA.p1_true}` : "so far",
+    });
+  }
 
   const startLabel =
     status === "running"
@@ -270,7 +408,7 @@ export default function App() {
           : "Start replay";
 
   return (
-    <div className="flex h-screen flex-col bg-stone-100 text-stone-800">
+    <div className="flex h-screen flex-col overflow-x-hidden bg-stone-100 text-stone-800">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-2">
         <h1 className="truncate text-[15px] text-stone-900">
           <span className="font-semibold">SignalFire</span>
@@ -316,6 +454,18 @@ export default function App() {
             {startLabel}
           </button>
           <button
+            onClick={() => setShowLabels((v) => !v)}
+            aria-pressed={showLabels}
+            className={[
+              "rounded border px-3 py-1",
+              showLabels
+                ? "border-stone-800 bg-stone-800 text-white hover:bg-stone-700"
+                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100",
+            ].join(" ")}
+          >
+            Human labels
+          </button>
+          <button
             onClick={() => setReportOpen(true)}
             className="rounded border border-stone-300 bg-white px-3 py-1 text-stone-700 hover:bg-stone-100"
           >
@@ -324,7 +474,12 @@ export default function App() {
         </div>
       </header>
 
-      <section className="grid shrink-0 grid-cols-7 gap-2 border-b border-stone-200 bg-white px-4 py-2">
+      <section
+        className={[
+          "grid shrink-0 gap-2 border-b border-stone-200 bg-white px-4 py-2",
+          showLabels ? "grid-cols-8" : "grid-cols-7",
+        ].join(" ")}
+      >
         {stats.map((s) => (
           <div
             key={s.key}
@@ -340,85 +495,70 @@ export default function App() {
             <div data-sub className="h-4 truncate text-[11px] text-stone-500">
               {s.sub ?? ""}
             </div>
+            {s.fullRun && (
+              <div data-fullrun className="truncate text-[11px] text-stone-400">
+                {s.fullRun}
+              </div>
+            )}
           </div>
         ))}
       </section>
 
-      <main className="flex min-h-0 flex-1">
-        <aside className="flex w-[264px] shrink-0 flex-col border-r border-stone-200 bg-white">
+      <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <aside className="flex w-[250px] shrink-0 flex-col border-r border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-3 py-2">
             <h2 className="text-[13px] font-semibold tracking-wide text-stone-500 uppercase">Incoming feed</h2>
             <span className="text-[12px] text-stone-400">{c ? c.messages_in.toLocaleString() : 0}</span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-1.5">
             {feed.length === 0 && (
               <p className="px-1 py-2 text-[13px] text-stone-400">
                 {status === "idle" ? "Press Start replay." : "Waiting for posts…"}
               </p>
             )}
-            {feed.map((item) => (
-              <div
-                key={item.id}
-                title={displayText(item.text)}
-                className={[
-                  "mb-1.5 rounded border-l-2 px-2 py-1 text-[13px] leading-snug",
-                  boarded.has(item.id)
-                    ? "border-l-amber-600 bg-stone-50 text-stone-800"
-                    : "border-l-transparent text-stone-400 opacity-60",
-                ].join(" ")}
-              >
-                <span className="line-clamp-2">{displayText(item.text)}</span>
-              </div>
-            ))}
+            {feed.map((item) => {
+              const shown = displayText(item.display_text ?? item.text);
+              return (
+                <div
+                  key={item.id}
+                  title={shown}
+                  className={[
+                    "mb-1.5 rounded border-l-2 px-2 py-1 text-[13px] leading-snug",
+                    boarded.has(item.id)
+                      ? "border-l-amber-600 bg-stone-50 text-stone-800"
+                      : "border-l-transparent text-stone-400 opacity-60",
+                  ].join(" ")}
+                >
+                  <span className="line-clamp-2">{shown}</span>
+                </div>
+              );
+            })}
           </div>
         </aside>
 
-        <section className="flex min-w-0 flex-1 gap-2 overflow-hidden p-2">
-          {LANES.map((lane) => {
-            const laneCards = cards.filter((card) => laneOf(card) === lane.id);
-            return (
-              <div
-                key={lane.id}
-                data-lane-col={lane.id}
-                className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-stone-200/60"
-              >
-                <div className="flex items-center justify-between px-2.5 py-2">
-                  <h2
-                    className={[
-                      "flex items-center gap-1.5 text-[13px] font-semibold",
-                      lane.urgent ? "text-amber-800" : "text-stone-600",
-                    ].join(" ")}
-                  >
-                    {lane.urgent && <span className="inline-block h-2 w-2 rounded-full bg-amber-600" />}
-                    {lane.title}
-                  </h2>
-                  <span data-lane-count={lane.id} className="text-[12px] text-stone-500">
-                    {laneCards.length}
-                  </span>
-                </div>
-                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-1.5 pb-2">
-                  {laneCards.length === 0 && (
-                    <p className="px-1 text-[12px] text-stone-400">
-                      {lane.id === "needs_human_check"
-                        ? "No model errors in this run."
-                        : lane.id === "missing_found"
-                          ? "No missing-or-found posts in this replay."
-                          : "No cards yet."}
-                    </p>
-                  )}
-                  {laneCards.map((card) => (
-                    <CardView
-                      key={card.id}
-                      card={card}
-                      decision={decisions[card.id]}
-                      onDecide={onDecide}
-                      onOpen={setSelected}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+        <section className="flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden p-2">
+          {LANE_COLUMNS.map((col) => (
+            <div
+              key={col.lanes[0].id}
+              className={["flex min-h-0 min-w-0 flex-col gap-2", col.widthClass].join(" ")}
+            >
+              {col.lanes.map((lane) => (
+                <Lane
+                  key={lane.id}
+                  lane={lane}
+                  cards={cards}
+                  decisions={decisions}
+                  showLabels={showLabels}
+                  expanded={!!expandedLanes[lane.id]}
+                  onToggleExpand={() =>
+                    setExpandedLanes((prev) => ({ ...prev, [lane.id]: !prev[lane.id] }))
+                  }
+                  onDecide={onDecide}
+                  onOpen={setSelected}
+                />
+              ))}
+            </div>
+          ))}
         </section>
       </main>
 

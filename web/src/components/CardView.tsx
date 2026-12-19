@@ -1,21 +1,26 @@
 import type { CardEvent } from "../types";
-import { displayText, fieldsOf, fmtMs, isClaude, modelLabel } from "../format";
+import { displayText, fieldsOf, fmtMs, isClaude, isSpecific, modelLabel } from "../format";
 
 interface Props {
   card: CardEvent;
   decision?: "confirmed" | "dismissed";
+  showLabel?: boolean;
   onDecide: (id: string, decision: "confirmed" | "dismissed" | null) => void;
   onOpen: (card: CardEvent) => void;
 }
 
-export default function CardView({ card, decision, onDecide, onOpen }: Props) {
+export default function CardView({ card, decision, showLabel, onDecide, onOpen }: Props) {
   const urgent = card.lane === "urgent_request";
   const fields = fieldsOf(card);
   const claude = isClaude(card.model);
+  const text = displayText(card.display_text ?? card.text);
+  const trueLabel = card.true_label ?? null;
+  const agrees = trueLabel !== null && card.path.final.category === trueLabel;
   return (
     <article
       data-card-id={card.id}
       data-lane={card.lane}
+      data-specific={isSpecific(card) ? "true" : "false"}
       onClick={() => onOpen(card)}
       className={[
         "cursor-pointer rounded-lg border border-stone-200 bg-white p-3 shadow-sm transition-colors hover:border-stone-400",
@@ -23,20 +28,39 @@ export default function CardView({ card, decision, onDecide, onOpen }: Props) {
         decision === "dismissed" ? "opacity-50" : "",
       ].join(" ")}
     >
-      <p className="text-[14px] leading-snug text-stone-800">{displayText(card.text)}</p>
+      <p
+        className="line-clamp-4 text-[14px] leading-snug text-stone-800"
+        title={text.length > 140 ? text : undefined}
+      >
+        {text}
+      </p>
 
       {fields.length > 0 && (
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[13px]">
           {fields.map((f) => (
             <div key={f.label} className="contents">
               <dt className="text-stone-500">{f.label}</dt>
-              <dd className="text-stone-800 break-words">{f.value}</dd>
+              <dd className="break-words text-stone-800">{f.value}</dd>
             </div>
           ))}
         </dl>
       )}
 
       <p className="mt-2 text-[13px] leading-snug text-stone-500">{card.reason}</p>
+
+      {showLabel && trueLabel && (
+        <div
+          data-human-label
+          className={[
+            "mt-2 rounded border px-1.5 py-0.5 text-[12px] leading-snug font-medium break-words",
+            agrees
+              ? "border-teal-200 bg-teal-50 text-teal-800"
+              : "border-amber-300 bg-amber-50 text-amber-900",
+          ].join(" ")}
+        >
+          Human label: {trueLabel} · {agrees ? "agrees" : "disagrees"}
+        </div>
+      )}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px]">
         <span

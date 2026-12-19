@@ -644,6 +644,13 @@
           "note": "Actor killed in a road accident plus his earlier donation appeal; death not disaster-related."
         }
       ]
+    },
+    "arm_a_board_p1_specific": {
+      "count": 57,
+      "total": 164,
+      "cards_specific": 97,
+      "cards_total": 353,
+      "definition": "Specific = the final extracted place is a named place more specific than the state (present, and not made up only of the words Kerala, India, state, south or southern) AND at least one of need, people count or contact is present. Computed from the cached arm A run over the 164 true P1 posts routed to the board (all 353 board cards: 97 specific)."
     }
   }
 }
