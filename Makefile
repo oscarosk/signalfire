@@ -36,8 +36,8 @@ web-build:
 	cd web && npm install --no-audit --no-fund && npm run build
 
 # Build the frontend and serve everything (API + SSE + built UI) in cached mode.
-demo: replay web-build
-	$(PY) -m uvicorn signalfire.server:app --host 127.0.0.1 --port 8000
+demo:
+	$(PY) scripts/demo.py
 
 serve:
 	$(PY) -m uvicorn signalfire.server:app --reload --port 8000

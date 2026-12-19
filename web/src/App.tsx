@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardEvent, CounterEvent, FeedItem, Summary } from "./types";
-import { fmtMs, fmtPct, fmtUsd } from "./format";
+import { displayText, fmtMs, fmtPct, fmtUsd } from "./format";
 import CardView from "./components/CardView";
 import DetailPanel from "./components/DetailPanel";
 import ReportDrawer from "./components/ReportDrawer";
@@ -228,7 +228,12 @@ export default function App() {
   const stats: { key: string; label: string; value: string; sub?: string }[] = [
     { key: "posts", label: "Posts processed", value: c ? c.messages_in.toLocaleString() : "0" },
     { key: "rate", label: "Posts / second", value: clientRate.toFixed(clientRate < 10 ? 1 : 0) },
-    { key: "cards", label: "Urgent cards", value: c ? c.cards.toLocaleString() : "0", sub: "on the board" },
+    {
+      key: "cards",
+      label: "Cards on the board",
+      value: c ? c.cards.toLocaleString() : "0",
+      sub: "for a human to check",
+    },
     {
       key: "share",
       label: "Share sent to a human",
@@ -326,7 +331,9 @@ export default function App() {
             data-stat={s.key}
             className="min-w-0 rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1.5"
           >
-            <div className="truncate text-[12px] text-stone-500">{s.label}</div>
+            <div data-label className="truncate text-[12px] text-stone-500">
+              {s.label}
+            </div>
             <div data-value className="truncate text-[16px] font-semibold text-stone-900">
               {s.value}
             </div>
@@ -352,7 +359,7 @@ export default function App() {
             {feed.map((item) => (
               <div
                 key={item.id}
-                title={item.text}
+                title={displayText(item.text)}
                 className={[
                   "mb-1.5 rounded border-l-2 px-2 py-1 text-[13px] leading-snug",
                   boarded.has(item.id)
@@ -360,7 +367,7 @@ export default function App() {
                     : "border-l-transparent text-stone-400 opacity-60",
                 ].join(" ")}
               >
-                <span className="line-clamp-2">{item.text}</span>
+                <span className="line-clamp-2">{displayText(item.text)}</span>
               </div>
             ))}
           </div>

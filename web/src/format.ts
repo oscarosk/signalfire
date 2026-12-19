@@ -33,6 +33,17 @@ export function modelLabel(model: string): string {
   return model;
 }
 
+// Display-only cleanup: hide leftover bare "http"/"https" fragments (link
+// remains left by URL stripping). The pipeline's clean() and the replay text
+// sent to the model are not changed.
+export function displayText(text: string): string {
+  return text
+    .replace(/\bhttps?\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .trim();
+}
+
 export function fmtClock(iso: string): string {
   if (!iso) return "";
   const d = new Date(iso);

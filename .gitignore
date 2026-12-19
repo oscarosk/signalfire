@@ -33,3 +33,4 @@ results/runs/*
 !results/runs/.gitkeep
 results/bench.log
 results/replay.jsonl
+web/e2e/shots/

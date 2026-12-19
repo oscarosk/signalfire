@@ -93,19 +93,20 @@ FastAPI (`signalfire/server.py`). `GET /stream?mode=cached|live&rate=20` sends S
 
 Cached mode replays `results/replay.jsonl` with no API calls and is the default. The replay is built from the arm A test run (`results/runs/A.jsonl` plus raw responses from `results/bench_cache.jsonl`) by `scripts/make_replay.py` (`make replay`, also run at the end of `make bench`), ordered by tweet timestamp, with handles and URLs stripped; it contains dataset text and is git-ignored. Live mode runs the real locked pipeline on the test split in timestamp order; it needs the API keys and is for local use only.
 
-`GET /api/summary` serves `results/benchmark.json`, `results/summary.md` and `results/config.json`. The server also serves the built frontend from `web/dist`, so one command runs everything: `make demo` builds the frontend and starts the server in cached mode on port 8000 (`make web-build` builds only, `make serve` runs uvicorn with reload).
+`GET /api/summary` serves `results/benchmark.json`, `results/summary.md` and `results/config.json`. The server also serves the built frontend from `web/dist`, so one command runs everything: `python scripts/demo.py` (also `make demo`) builds `results/replay.jsonl` if missing, builds the frontend if `web/dist` is missing, and starts the server in cached mode on 127.0.0.1:8000; it works on Windows without make (`make web-build` builds only, `make serve` runs uvicorn with reload).
 
 ## Board (web/)
 
 - Top bar: "SignalFire · Kerala floods, August 2018 (replay of real, human-labeled posts)", Cached/Live badge (click to switch), speed control (0.5× to Max), Start/Pause (Replay again when done), Report card button
-- Counters: posts processed, posts per second, urgent cards, share of feed sent to a human, median time to flag (with p95), model split (open vs Claude calls), estimated cost so far
+- Counters: posts processed, posts per second, cards on the board (for a human to check), share of feed sent to a human, median time to flag (with p95), model split (open vs Claude calls), estimated cost so far
 - Left column: scrolling incoming feed; stored posts faded, boarded posts marked with the urgent accent
 - Main area lanes, newest first: Urgent request (accent colour), Injured or dead, Missing or found, Needs human check (fail-safe model errors), Low confidence — other (boarded non-P1 posts)
-- Card: post text; extracted need, place, people count and contact when present; one-line reason; model badge (teal for open models, violet for Claude, with the model name); tags for "Escalated", "Claude reviewed", "Model error"; time to flag; Confirm / Dismiss buttons (local state)
+- Card: post text; extracted need, place, people count and contact when present; one-line reason; model badge (teal for open models, violet for Claude, with the model name); tags for "Escalated", "Claude reviewed", "Model error"; time to flag; Confirm / Dismiss buttons (local state). Display only: leftover bare "http"/"https" link fragments are hidden in card and feed text (the pipeline's `clean()` and the replay text sent to the model are unchanged)
 - Click a card: detail panel with the full routing path (first pass model/effort/answer/confidence, safety-net triggers, escalation reasons, second pass, Claude review, final decision, model-call table)
 - Report card drawer: full-test headline and the same-subset table (SignalFire vs Claude vs DeepSeek alone on the same 600 posts) from `results/benchmark.json` via `/api/summary`, labelled "measured on the HumAID Kerala 2018 test split; costs estimated from Fireworks and Anthropic public list prices."
 - Calm, clean, light background, neutral greys, one accent colour (amber) for urgent, 14–16px text, no emoji, no graphic imagery, sized for a 1280×720 recording
 - Frontend build: Vite + React + Tailwind v4. `web/scripts/use-wasm-rollup.mjs` swaps rollup for the WASM build when the native binary is blocked by policy.
+- End-to-end test: `web/e2e/e2e.mjs` (`cd web && BROWSER_PATH=<chrome-or-edge> npm run e2e`, with the demo server running). It drives the board headless at 1280×720: three full replays, counter parity with `results/benchmark.json`, the detail panel for every card kind, Confirm/Dismiss, the report drawer, hidden http fragments and console errors; screenshots go to `web/e2e/shots` (git-ignored).
 
 ## Locked configuration (benchmark)
 

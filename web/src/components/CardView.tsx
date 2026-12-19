@@ -1,5 +1,5 @@
 import type { CardEvent } from "../types";
-import { fieldsOf, fmtMs, isClaude, modelLabel } from "../format";
+import { displayText, fieldsOf, fmtMs, isClaude, modelLabel } from "../format";
 
 interface Props {
   card: CardEvent;
@@ -23,7 +23,7 @@ export default function CardView({ card, decision, onDecide, onOpen }: Props) {
         decision === "dismissed" ? "opacity-50" : "",
       ].join(" ")}
     >
-      <p className="text-[14px] leading-snug text-stone-800">{card.text}</p>
+      <p className="text-[14px] leading-snug text-stone-800">{displayText(card.text)}</p>
 
       {fields.length > 0 && (
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[13px]">
