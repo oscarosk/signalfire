@@ -45,8 +45,8 @@
       "claude_cost_usd": 0.38846440000000004,
       "avg_input_tokens_per_call": 3366.921773142112,
       "cached_tokens": 7035770,
-      "est_cost_usd": 4.104421475,
-      "est_cost_per_1k_usd": 2.594450995575221,
+      "est_cost_usd": 1.8000320899999995,
+      "est_cost_per_1k_usd": 1.1378205372945636,
       "unpriced_calls": 1,
       "reviewer": {
         "calls": 188,
@@ -120,8 +120,8 @@
       "claude_cost_usd": 0.0,
       "avg_input_tokens_per_call": 3246.1213653603036,
       "cached_tokens": 4665836,
-      "est_cost_usd": 2.7398885749999993,
-      "est_cost_per_1k_usd": 1.7319143963337542,
+      "est_cost_usd": 1.0136465149999987,
+      "est_cost_per_1k_usd": 0.6407373672566363,
       "unpriced_calls": 1
     },
     "D": {
@@ -152,13 +152,14 @@
       "claude_cost_usd": 0.0,
       "avg_input_tokens_per_call": 3270.858021769995,
       "cached_tokens": 6239026,
-      "est_cost_usd": 3.715957074999997,
-      "est_cost_per_1k_usd": 2.3488982774968377,
+      "est_cost_usd": 1.4115676900000014,
+      "est_cost_per_1k_usd": 0.8922678192161829,
       "unpriced_calls": 1
     }
   },
   "notes": [
     "Cost figures are estimates from public list prices (bench/prices.json).",
+    "Fireworks cached-input tokens are priced at the published Standard cached-input rate (deepseek-v4p1-flash-1214-ultrafast $0.0075, kimi-k3p1-pro-ultrafast $0.50, glm-5p3 $0.26 per 1M tokens; https://docs.fireworks.ai/serverless/pricing, checked 2026-12-20); Anthropic cache reads/writes use the published cache rates.",
     "Single-pass arms (B, C) are routed with locked rule (a) at threshold 0.6.",
     "Model-error messages are routed to the board (needs_human_check) and counted in all metrics.",
     "Per-message outputs in results/runs/<arm>.jsonl are git-ignored (dataset text).",
@@ -202,8 +203,8 @@
           "claude_cost_usd": 0.1420654,
           "avg_input_tokens_per_call": 3368.7031602708803,
           "cached_tokens": 2710780,
-          "est_cost_usd": 1.5511770500000008,
-          "est_cost_per_1k_usd": 2.585295083333335,
+          "est_cost_usd": 0.6617990000000004,
+          "est_cost_per_1k_usd": 1.102998333333334,
           "unpriced_calls": 1,
           "est_cost_per_1k_standard_prices_usd": 2.585295083333335
         },
@@ -265,8 +266,8 @@
           "claude_cost_usd": 0.0,
           "avg_input_tokens_per_call": 3245.495,
           "cached_tokens": 1769734,
-          "est_cost_usd": 1.0285080250000005,
-          "est_cost_per_1k_usd": 1.7141800416666675,
+          "est_cost_usd": 0.3712694349999999,
+          "est_cost_per_1k_usd": 0.6187823916666666,
           "unpriced_calls": 1,
           "est_cost_per_1k_standard_prices_usd": 1.7141800416666675
         },
@@ -298,8 +299,8 @@
           "claude_cost_usd": 0.0,
           "avg_input_tokens_per_call": 3271.8179581795816,
           "cached_tokens": 2401406,
-          "est_cost_usd": 1.4091116500000007,
-          "est_cost_per_1k_usd": 2.348519416666668,
+          "est_cost_usd": 0.5197336000000002,
+          "est_cost_per_1k_usd": 0.8662226666666671,
           "unpriced_calls": 1,
           "est_cost_per_1k_standard_prices_usd": 2.348519416666668
         }

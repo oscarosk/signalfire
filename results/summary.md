@@ -1,17 +1,17 @@
 # SignalFire results summary
 
-**Headline:** On the Kerala test split (1,582 messages, 189 true P1) the locked SignalFire pipeline (arm A) reaches P1 recall **0.857 (162/189)** and puts **0.868 (164/189)** of true P1 on the board at 0.223 board load (353/1582) and 0.475 P1 precision for an estimated $2.59 per 1,000 messages; on the 600-message subset shared with Claude-only arm B it matches B on P1 on board (0.893, 67/75) with higher recall (0.893 vs 0.853) and lower board load (0.233 vs 0.267).
+**Headline:** On the Kerala test split (1,582 messages, 189 true P1) the locked SignalFire pipeline (arm A) reaches P1 recall **0.857 (162/189)** and puts **0.868 (164/189)** of true P1 on the board at 0.223 board load (353/1582) and 0.475 P1 precision for an estimated $1.14 per 1,000 messages; on the 600-message subset shared with Claude-only arm B it matches B on P1 on board (0.893, 67/75) with higher recall (0.893 vs 0.853) and lower board load (0.233 vs 0.267).
 
-Cost figures are estimates from public list prices (`bench/prices.json`). Single-pass arms B and C use routing rule (a) at threshold 0.6.
+Cost figures are estimates from public list prices (`bench/prices.json`), including published cached-input rates. Single-pass arms B and C use routing rule (a) at threshold 0.6.
 
 ## Same-subset comparison (600 messages, seed 42)
 
 | arm | method | n | P1 recall | P1 on board | board load | P1 precision | errors | p50 ms | p95 ms | est. $/1k | Claude share |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A | full pipeline (cat-v2, 0.6, rule a, reviewer on) | 600 | 0.893 (67/75) | 0.893 (67/75) | 0.233 | 0.486 | 0 | 1353 | 4127 | 2.585 | 8.2% |
+| A | full pipeline (cat-v2, 0.6, rule a, reviewer on) | 600 | 0.893 (67/75) | 0.893 (67/75) | 0.233 | 0.486 | 0 | 1353 | 4127 | 1.103 | 8.2% |
 | B | Claude Sonnet 5.5 only, Message Batches API, prompt caching | 600 | 0.853 (64/75) | 0.893 (67/75) | 0.267 | 0.512 | 0 | 156104 | 156104 | 2.085 | 100.0% |
-| C | deepseek-v4p1-flash-1214-ultrafast pinned, one pass | 600 | 0.880 (66/75) | 0.880 (66/75) | 0.228 | 0.489 | 0 | 1224 | 1933 | 1.714 | 0.0% |
-| D | arm A without the Claude reviewer | 600 | 0.893 (67/75) | 0.893 (67/75) | 0.228 | 0.489 | 0 | 1353 | 3320 | 2.349 | 0.0% |
+| C | deepseek-v4p1-flash-1214-ultrafast pinned, one pass | 600 | 0.880 (66/75) | 0.880 (66/75) | 0.228 | 0.489 | 0 | 1224 | 1933 | 0.619 | 0.0% |
+| D | arm A without the Claude reviewer | 600 | 0.893 (67/75) | 0.893 (67/75) | 0.228 | 0.489 | 0 | 1353 | 3320 | 0.866 | 0.0% |
 
 Arm B on this subset is the 600-message sample itself; A, C and D are filtered from their full-test runs to the same 600 message ids.
 Arm B's p50/p95 is batch turnaround, not per-message latency.
@@ -20,8 +20,8 @@ Arm B's p50/p95 is batch turnaround, not per-message latency.
 
 | arm | method | n | P1 recall | P1 on board | board load | P1 precision | errors | p50 ms | p95 ms | est. $/1k | Claude share |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| A | full pipeline (locked config) | 1582 | 0.857 (162/189) | 0.868 (164/189) | 0.223 | 0.475 | 0 | 1334 | 4051 | 2.594 | 8.2% |
-| D | arm A without the Claude reviewer | 1582 | 0.841 (159/189) | 0.847 (160/189) | 0.212 | 0.477 | 0 | 1334 | 3277 | 2.349 | 0.0% |
+| A | full pipeline (locked config) | 1582 | 0.857 (162/189) | 0.868 (164/189) | 0.223 | 0.475 | 0 | 1334 | 4051 | 1.138 | 8.2% |
+| D | arm A without the Claude reviewer | 1582 | 0.841 (159/189) | 0.847 (160/189) | 0.212 | 0.477 | 0 | 1334 | 3277 | 0.892 | 0.0% |
 
 Claude reviewer in arm A: 188 calls, estimated $0.3885, changed the category on 19 messages, fixed 3 true P1 and lost 0.
 
@@ -29,8 +29,8 @@ Claude reviewer in arm A: 188 calls, estimated $0.3885, changed the category on 
 
 - **Real-time Claude (50 messages from the 600, seed 7, Messages API, prompt caching):** median latency **1360 ms**, p95 **3330 ms**; avg 196 uncached + 4153 cached input tokens and 137 output tokens per call; estimated cost **$2.393 per 1,000** at standard list prices ($0.12 for the 50 calls). One call wrote the 4,238-token prefix cache; the rest read it.
 - **Arm B at standard (non-batch) prices:** **$2.085 per 1,000** — the benchmark estimate already uses standard list prices and does not apply the 50% batch discount, so the billed batch cost is about $1.043 per 1,000, in exchange for batch turnaround (156 s here) instead of ~1360 ms median real-time latency.
-- **Arm A** costs $2.594 per 1,000 (Claude reviewer $0.246 of that) with median 1334 ms / p95 4051 ms; the reviewer adds about 774 ms at p95.
-- Fireworks cached-token reads are billed at the full input rate in these estimates (no published cache-read price in `prices.json`), so Fireworks costs are conservative; Anthropic cache reads/writes use the published cache rates.
+- **Arm A** costs $1.138 per 1,000 (Claude reviewer $0.246 of that) with median 1334 ms / p95 4051 ms; the reviewer adds about 774 ms at p95.
+- Fireworks cached-input tokens are billed at the published Standard cached-input rate (DeepSeek V4.1 Flash 1214 Ultra-fast $0.0075, Kimi K3.1 Pro Ultra-fast $0.50, GLM 5.3 $0.26 per 1M tokens; https://docs.fireworks.ai/serverless/pricing, checked 2026-12-20); prompt caching is automatic with no write fee. Anthropic cache reads/writes use the published cache rates.
 
 ## Urgent test posts that did not reach the board in arm A (25)
 

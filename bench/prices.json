@@ -1,7 +1,7 @@
 {
   "currency": "USD",
   "unit": "per 1M tokens (input / output)",
-  "note": "Public list prices fetched 2026-12-19. Cost figures computed from these are estimates, not billed amounts.",
+  "note": "Public list prices fetched 2026-12-19; Fireworks Standard-tier cached-input prices checked 2026-12-20 on https://docs.fireworks.ai/serverless/pricing (per-model 'cache_read' = cached input; prompt caching is automatic with no write fee). Cost figures computed from these are estimates, not billed amounts.",
   "sources": {
     "fireworks": "https://docs.fireworks.ai/serverless/pricing",
     "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing"
@@ -10,16 +10,22 @@
     "deepseek-v4p1-flash-1214-ultrafast": {
       "input": 0.375,
       "output": 1.5,
+      "cache_read": 0.0075,
+      "cached_source": "https://docs.fireworks.ai/serverless/pricing (DeepSeek V4.1 Flash 1214 Ultra-fast (Preview), Standard: $0.375 / $0.0075 / $1.50 per 1M tokens)",
       "source": "Fireworks: DeepSeek V4.1 Flash 1214 Ultra-fast (Preview)"
     },
     "kimi-k3p1-pro-ultrafast": {
       "input": 5.0,
       "output": 25.0,
+      "cache_read": 0.5,
+      "cached_source": "https://docs.fireworks.ai/serverless/pricing (Kimi K3.1 Pro Ultra-fast (Preview), Standard: $5.00 / $0.50 / $25.00 per 1M tokens)",
       "source": "Fireworks: Kimi K3.1 Pro Ultra-fast (Preview)"
     },
     "glm-5p3": {
       "input": 1.4,
       "output": 4.4,
+      "cache_read": 0.26,
+      "cached_source": "https://docs.fireworks.ai/serverless/pricing (GLM 5.3, Standard: $1.40 / $0.26 / $4.40 per 1M tokens)",
       "source": "Fireworks: GLM 5.3 Standard (assumed match for glm-5p3)"
     },
     "claude-opus-5-5": {
