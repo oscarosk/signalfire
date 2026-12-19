@@ -7,12 +7,15 @@
 //
 // It runs the full cached replay three times, checks the on-screen counters
 // against results/benchmark.json (including the faint "full run:" lines), the
-// Specific / "General appeals and reports" split, the Human labels toggle and
-// "Truly urgent caught" counter, hidden http fragments and mojibake, the
-// 1280x720 layout (no horizontal scrollbar, wider urgent lane, stacked lanes,
-// 4-line card clamp), the detail panel for every card kind, Confirm/Dismiss,
-// the report drawer and console/page errors. Screenshots go to web/e2e/shots
-// (git-ignored).
+// Specific-first lanes with the "General appeals and reports (n)" divider
+// (expanded by default, collapsible), the Human labels toggle with plain
+// language labels and urgency-based agreement chips (teal "urgent ✓", amber
+// only when the human label is not urgent, neutral grey for disagreements
+// between urgent labels), the "Truly urgent caught" counter, hidden http
+// fragments and mojibake, the 1280x720 layout, the detail panel for every card
+// kind, Confirm/Dismiss, the report drawer (including the specific-vs-board
+// urgency comparison computed from the replay) and console/page errors.
+// Screenshots go to web/e2e/shots (git-ignored).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +52,44 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const bench = JSON.parse(fs.readFileSync(path.join(ROOT, "results", "benchmark.json"), "utf8"));
 const A = bench.arms.A;
 const SPECIFIC = bench.comparisons.arm_a_board_p1_specific;
+
+// Expected values derived from the replay data (not hard-coded on screen).
+const replay = fs
+  .readFileSync(path.join(ROOT, "results", "replay.jsonl"), "utf8")
+  .split("\n")
+  .filter((l) => l.trim())
+  .map((l) => JSON.parse(l));
+const STATE_WORDS = new Set(["kerala", "india", "state", "south", "southern"]);
+function isSpecific(final) {
+  const words = (final.place || "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const placeOk = words.some((w) => !STATE_WORDS.has(w));
+  const detail = !!final.need || final.people_count != null || !!final.contact;
+  return placeOk && detail;
+}
+const P1 = new Set(["requests_or_urgent_needs", "missing_or_found_people", "injured_or_dead_people"]);
+function agreementOf(r) {
+  const humanP1 = r.true_priority === "P1";
+  const pred = r.final.category;
+  const predP1 = P1.has(pred);
+  if (!humanP1) return "not_urgent";
+  if (predP1 && pred === r.true_label) return "urgent_agree";
+  if (predP1) return "category_mismatch";
+  return "missed_urgent";
+}
+const boardCards = replay.filter((r) => r.route === "board");
+const expectedBuckets = { urgent_agree: 0, category_mismatch: 0, missed_urgent: 0, not_urgent: 0 };
+for (const r of boardCards) expectedBuckets[agreementOf(r)] += 1;
+const specificCards = boardCards.filter((r) => isSpecific(r.final));
+const expectedSpecific = {
+  total: specificCards.length,
+  urgent: specificCards.filter((r) => r.true_priority === "P1").length,
+  boardTotal: boardCards.length,
+  boardUrgent: boardCards.filter((r) => r.true_priority === "P1").length,
+};
 
 const browser = await puppeteer.launch({
   executablePath: browserPath(),
@@ -216,72 +257,122 @@ for (let run = 1; run <= 3; run++) {
   await page.screenshot({ path: path.join(SHOTS, `03_done_run${run}.png`) });
 }
 
-// ---------------------------------------------------------------- human labels
-const labels = await page.evaluate(() => {
-  const chips = [...document.querySelectorAll("[data-human-label]")].map((el) => el.textContent || "");
-  return {
-    total: chips.length,
-    agrees: chips.filter((t) => t.includes("· agrees")).length,
-    disagrees: chips.filter((t) => t.includes("· disagrees")).length,
-    sample: chips.slice(0, 3),
-  };
-});
-check(labels.total > 0 && labels.agrees > 0 && labels.disagrees > 0,
-  `human-label chips shown on cards (${labels.agrees} agree, ${labels.disagrees} disagree)`);
-check(labels.sample.every((t) => t.startsWith("Human label: ")), `label chip format: ${JSON.stringify(labels.sample[0])}`);
-await clickHeaderButton("Human labels"); // turn back off
-
-// ---------------------------------------------------------------- specific vs general
-const collapsed = await page.evaluate(() => {
+// ---------------------------------------------------------------- specific first, general expanded by default
+const expandedState = await page.evaluate(() => {
   const cards = [...document.querySelectorAll("[data-card-id]")];
-  return {
-    total: cards.length,
-    specific: cards.filter((c) => c.getAttribute("data-specific") === "true").length,
-    generalVisible: cards.filter((c) => c.getAttribute("data-specific") === "false").length,
-  };
-});
-check(collapsed.specific === SPECIFIC.cards_specific && collapsed.generalVisible === 0,
-  `collapsed lanes show ${collapsed.specific} specific cards first, ${collapsed.generalVisible} general visible (benchmark: ${SPECIFIC.cards_specific})`);
-
-const generalInfo = await page.evaluate(() => {
   const toggles = [...document.querySelectorAll("[data-general-toggle]")];
   const orderOk = toggles.every((t) => {
-    let prev = t.closest("[data-general-section]").previousElementSibling;
+    const section = t.closest("[data-general-section]");
+    let prev = section.previousElementSibling;
     while (prev) {
       if (prev.matches("[data-card-id]") && prev.getAttribute("data-specific") !== "true") return false;
       prev = prev.previousElementSibling;
     }
-    return true;
+    // every card inside the general section is non-specific
+    const inside = [...section.querySelectorAll("[data-card-id]")];
+    return inside.every((c) => c.getAttribute("data-specific") === "false");
   });
   const counts = toggles.map((t) => {
     const m = (t.textContent || "").match(/General appeals and reports \((\d+)\)/);
     return m ? Number(m[1]) : -1;
   });
-  return { count: toggles.length, orderOk, general: counts.reduce((a, b) => a + b, 0), titles: toggles.map((t) => t.textContent.trim()) };
-});
-check(generalInfo.count > 0 && generalInfo.general === SPECIFIC.cards_total - SPECIFIC.cards_specific,
-  `general sections: ${generalInfo.count} lanes, ${generalInfo.general} general cards == ${SPECIFIC.cards_total - SPECIFIC.cards_specific}`);
-check(generalInfo.orderOk, "specific cards come before each General appeals and reports section");
-check(generalInfo.titles.every((t) => /General appeals and reports \(\d+\)/.test(t)), `toggle labels: ${JSON.stringify(generalInfo.titles)}`);
-
-// expand every general section
-await page.evaluate(() => {
-  for (const t of document.querySelectorAll("[data-general-toggle]")) t.click();
-});
-await new Promise((r) => setTimeout(r, 300));
-const expanded = await page.evaluate(() => {
-  const cards = [...document.querySelectorAll("[data-card-id]")];
   return {
     total: cards.length,
     specific: cards.filter((c) => c.getAttribute("data-specific") === "true").length,
     general: cards.filter((c) => c.getAttribute("data-specific") === "false").length,
+    toggleCount: toggles.length,
+    toggleGeneral: counts.reduce((a, b) => a + b, 0),
+    allExpanded: toggles.every((t) => t.getAttribute("aria-expanded") === "true"),
+    titles: toggles.map((t) => t.textContent.trim()),
+    orderOk,
   };
 });
 check(
-  expanded.total === SPECIFIC.cards_total && expanded.specific === SPECIFIC.cards_specific,
-  `expanded lanes render all ${expanded.total} cards (${expanded.specific} specific + ${expanded.general} general)`,
+  expandedState.total === SPECIFIC.cards_total && expandedState.specific === SPECIFIC.cards_specific,
+  `general sections expanded by default: ${expandedState.total} cards rendered (${expandedState.specific} specific + ${expandedState.general} general)`,
 );
+check(expandedState.toggleCount > 0 && expandedState.allExpanded, `all ${expandedState.toggleCount} "General appeals and reports (n)" dividers are expanded by default`);
+check(expandedState.toggleGeneral === SPECIFIC.cards_total - SPECIFIC.cards_specific,
+  `divider counts sum to ${expandedState.toggleGeneral} general cards == ${SPECIFIC.cards_total - SPECIFIC.cards_specific}`);
+check(expandedState.titles.every((t) => /General appeals and reports \(\d+\)/.test(t)), `divider labels: ${JSON.stringify(expandedState.titles)}`);
+check(expandedState.orderOk, "specific cards come first, then the divider, then only general cards");
 await page.screenshot({ path: path.join(SHOTS, "07_general_expanded.png") });
+
+// collapse one lane and re-expand
+const urgentToggle = expandedState.titles.length ? "urgent_request" : null;
+const urgentGeneral = await page.evaluate(() => {
+  const section = document.querySelector('[data-general-section="urgent_request"]');
+  return section ? section.querySelectorAll("[data-card-id]").length : 0;
+});
+await page.evaluate(() => document.querySelector('[data-general-toggle="urgent_request"]').click());
+await new Promise((r) => setTimeout(r, 200));
+const afterCollapse = await page.evaluate(() => ({
+  total: document.querySelectorAll("[data-card-id]").length,
+  expanded: document.querySelector('[data-general-toggle="urgent_request"]').getAttribute("aria-expanded"),
+}));
+check(
+  afterCollapse.expanded === "false" && afterCollapse.total === SPECIFIC.cards_total - urgentGeneral,
+  `collapsing the urgent divider hides its ${urgentGeneral} general cards (${afterCollapse.total} rendered)`,
+);
+await page.screenshot({ path: path.join(SHOTS, "08_general_collapsed.png") });
+await page.evaluate(() => document.querySelector('[data-general-toggle="urgent_request"]').click());
+await new Promise((r) => setTimeout(r, 200));
+const afterReexpand = await page.evaluate(() => document.querySelectorAll("[data-card-id]").length);
+check(afterReexpand === SPECIFIC.cards_total, `re-expanding restores all ${afterReexpand} cards`);
+
+// ---------------------------------------------------------------- human labels
+const labels = await page.evaluate(() => {
+  const chips = [...document.querySelectorAll("[data-human-label]")].map((el) => ({
+    text: el.textContent || "",
+    agreement: el.getAttribute("data-agreement"),
+    className: el.className,
+  }));
+  const by = {};
+  for (const c of chips) by[c.agreement] = (by[c.agreement] || 0) + 1;
+  return {
+    total: chips.length,
+    by,
+    sample: {
+      agree: chips.find((c) => c.agreement === "urgent_agree"),
+      notUrgent: chips.find((c) => c.agreement === "not_urgent"),
+      mismatch: chips.find((c) => c.agreement === "category_mismatch"),
+      missed: chips.find((c) => c.agreement === "missed_urgent"),
+    },
+    anyUnderscore: chips.some((c) => c.text.includes("_")),
+    amberOnlyNotUrgent: chips.every((c) =>
+      c.className.includes("amber") ? c.agreement === "not_urgent" : true,
+    ),
+    agreeTeal: chips.filter((c) => c.agreement === "urgent_agree").every((c) => c.className.includes("teal") && c.text.endsWith("urgent ✓")),
+    disagreeGrey: chips
+      .filter((c) => c.agreement === "category_mismatch" || c.agreement === "missed_urgent")
+      .every((c) => c.className.includes("stone")),
+  };
+});
+for (const key of ["urgent_agree", "category_mismatch", "missed_urgent", "not_urgent"]) {
+  check(
+    labels.by[key] === expectedBuckets[key],
+    `human-label bucket ${key}: ${labels.by[key] ?? 0} == ${expectedBuckets[key]} (from replay)`,
+  );
+}
+check(labels.total === SPECIFIC.cards_total, `human-label chips on all ${labels.total} cards`);
+check(!labels.anyUnderscore, "human-label chips use plain-language labels (no underscores)");
+check(labels.amberOnlyNotUrgent, "amber chip appears only when the human label is not urgent");
+check(labels.agreeTeal, 'teal "urgent ✓" chips when both human label and pipeline are P1 and agree');
+check(labels.disagreeGrey, "category mismatches / missed urgent between urgent labels are neutral grey");
+console.log("sample chips:", JSON.stringify(labels.sample));
+check(
+  labels.sample.agree?.text.startsWith("Human label: ") && labels.sample.agree.text.endsWith("· urgent ✓"),
+  `agree chip sample: "${labels.sample.agree?.text}"`,
+);
+check(
+  labels.sample.notUrgent?.text.endsWith("· not urgent"),
+  `not-urgent chip sample: "${labels.sample.notUrgent?.text}"`,
+);
+check(
+  labels.sample.mismatch?.text.includes("urgent ✓ (pipeline: "),
+  `two-P1 category mismatch chip sample: "${labels.sample.mismatch?.text}"`,
+);
+await clickHeaderButton("Human labels"); // turn back off
 
 // ---------------------------------------------------------------- display-only cleanup
 const rendered = await page.evaluate(() => ({
@@ -410,12 +501,15 @@ check(dismissed, "Dismiss button marks a card dismissed with Undo");
 // ---------------------------------------------------------------- report drawer
 await clickHeaderButton("Report card");
 await page.waitForFunction(() => !!document.querySelector("[data-panel=report]"), { timeout: 5000 });
-const report = await page.evaluate(() => {
+const report = await page.evaluate(async () => {
   const panel = document.querySelector("[data-panel=report]");
+  const summary = await (await fetch("/api/summary")).json();
   return {
     text: panel?.textContent || "",
     batchLatency: panel?.querySelector("[data-batch-latency]")?.textContent?.trim(),
     specificNote: panel?.querySelector("[data-specific-note]")?.textContent || "",
+    specificCompare: panel?.querySelector("[data-specific-compare]")?.textContent || "",
+    specificStats: summary.specific_stats,
   };
 });
 check(report.text.includes("Measured on the HumAID Kerala 2018 test split; costs estimated from Fireworks and Anthropic public list prices."),
@@ -429,6 +523,20 @@ check(
   report.specificNote.includes(`${SPECIFIC.count} / ${SPECIFIC.total}`) &&
     report.specificNote.includes("named place more specific than the state"),
   `report drawer shows specific P1 count ${SPECIFIC.count} / ${SPECIFIC.total} with its definition`,
+);
+const pct = (x) => Math.round(x * 100);
+const expectedCompare = `Specific cards were truly urgent ${expectedSpecific.urgent} of ${expectedSpecific.total} times (${pct(expectedSpecific.urgent / expectedSpecific.total)}%) vs ${expectedSpecific.boardUrgent} of ${expectedSpecific.boardTotal} (${pct(expectedSpecific.boardUrgent / expectedSpecific.boardTotal)}%) across the board.`;
+check(
+  report.specificCompare.replace(/\s+/g, " ").trim() === expectedCompare,
+  `report drawer comparison "${report.specificCompare.replace(/\s+/g, " ").trim()}" == "${expectedCompare}"`,
+);
+check(
+  report.specificStats &&
+    report.specificStats.specific_urgent === expectedSpecific.urgent &&
+    report.specificStats.specific_total === expectedSpecific.total &&
+    report.specificStats.board_urgent === expectedSpecific.boardUrgent &&
+    report.specificStats.board_total === expectedSpecific.boardTotal,
+  "/api/summary specific_stats are computed from the replay data and match the replay-derived counts",
 );
 await page.screenshot({ path: path.join(SHOTS, "06_report.png") });
 await page.keyboard.press("Escape");

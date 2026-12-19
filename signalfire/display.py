@@ -31,3 +31,22 @@ def display_text(text: str) -> str:
             continue  # control, format, surrogate, private-use, unassigned
         kept.append(ch)
     return _WS_RE.sub(" ", "".join(kept)).strip()
+
+
+_STATE_WORDS = {"kerala", "india", "state", "south", "southern"}
+_NON_ALPHA_RE = re.compile(r"[^a-z\s]")
+
+
+def is_specific(final: dict) -> bool:
+    """Specific card rule (display only), mirrors web/src/format.ts isSpecific:
+    the final extracted place is a named place more specific than the state
+    (not made up only of Kerala/India/state/south/southern) AND a need, people
+    count or contact is present."""
+    words = [w for w in _NON_ALPHA_RE.sub(" ", (final.get("place") or "").lower()).split() if w]
+    place_more_specific = any(w not in _STATE_WORDS for w in words)
+    has_detail = (
+        bool(final.get("need"))
+        or final.get("people_count") is not None
+        or bool(final.get("contact"))
+    )
+    return place_more_specific and has_detail

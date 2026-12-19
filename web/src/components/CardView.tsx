@@ -1,5 +1,14 @@
 import type { CardEvent } from "../types";
-import { displayText, fieldsOf, fmtMs, isClaude, isSpecific, modelLabel } from "../format";
+import {
+  P1_CATEGORIES,
+  displayText,
+  fieldsOf,
+  fmtMs,
+  isClaude,
+  isSpecific,
+  modelLabel,
+  plainLabel,
+} from "../format";
 
 interface Props {
   card: CardEvent;
@@ -9,13 +18,53 @@ interface Props {
   onOpen: (card: CardEvent) => void;
 }
 
+type LabelAgreement = "urgent_agree" | "category_mismatch" | "missed_urgent" | "not_urgent";
+
+// Agreement is judged on urgency (P1 vs not P1), not on the exact category:
+// - teal "urgent ✓" when both the human label and the pipeline are P1 and the
+//   categories match;
+// - amber only when the human label is not urgent;
+// - neutral grey when the human says urgent but the pipeline disagrees
+//   (a different P1 category, or a non-P1 answer).
+function labelAgreement(card: CardEvent): LabelAgreement | null {
+  const trueLabel = card.true_label ?? null;
+  if (!trueLabel) return null;
+  const humanP1 = card.true_priority ? card.true_priority === "P1" : P1_CATEGORIES.has(trueLabel);
+  const predCategory = card.path.final.category;
+  const predP1 = P1_CATEGORIES.has(predCategory);
+  if (!humanP1) return "not_urgent";
+  if (predP1 && predCategory === trueLabel) return "urgent_agree";
+  if (predP1) return "category_mismatch";
+  return "missed_urgent";
+}
+
+function labelChipText(card: CardEvent, agreement: LabelAgreement): string {
+  const human = plainLabel(card.true_label ?? "");
+  const pred = plainLabel(card.path.final.category);
+  switch (agreement) {
+    case "urgent_agree":
+      return `Human label: ${human} · urgent ✓`;
+    case "not_urgent":
+      return `Human label: ${human} · not urgent`;
+    case "category_mismatch":
+      return `Human label: ${human} · urgent ✓ (pipeline: ${pred})`;
+    case "missed_urgent":
+      return `Human label: ${human} · urgent (pipeline: not urgent, ${pred})`;
+  }
+}
+
 export default function CardView({ card, decision, showLabel, onDecide, onOpen }: Props) {
   const urgent = card.lane === "urgent_request";
   const fields = fieldsOf(card);
   const claude = isClaude(card.model);
   const text = displayText(card.display_text ?? card.text);
-  const trueLabel = card.true_label ?? null;
-  const agrees = trueLabel !== null && card.path.final.category === trueLabel;
+  const agreement = labelAgreement(card);
+  const chipClass =
+    agreement === "urgent_agree"
+      ? "border-teal-200 bg-teal-50 text-teal-800"
+      : agreement === "not_urgent"
+        ? "border-amber-300 bg-amber-50 text-amber-900"
+        : "border-stone-300 bg-stone-100 text-stone-700";
   return (
     <article
       data-card-id={card.id}
@@ -48,17 +97,16 @@ export default function CardView({ card, decision, showLabel, onDecide, onOpen }
 
       <p className="mt-2 text-[13px] leading-snug text-stone-500">{card.reason}</p>
 
-      {showLabel && trueLabel && (
+      {showLabel && agreement && (
         <div
           data-human-label
+          data-agreement={agreement}
           className={[
             "mt-2 rounded border px-1.5 py-0.5 text-[12px] leading-snug font-medium break-words",
-            agrees
-              ? "border-teal-200 bg-teal-50 text-teal-800"
-              : "border-amber-300 bg-amber-50 text-amber-900",
+            chipClass,
           ].join(" ")}
         >
-          Human label: {trueLabel} · {agrees ? "agrees" : "disagrees"}
+          {labelChipText(card, agreement)}
         </div>
       )}
 

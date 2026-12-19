@@ -25,6 +25,30 @@ export function isClaude(model: string): boolean {
   return model.startsWith("claude");
 }
 
+export const P1_CATEGORIES = new Set([
+  "requests_or_urgent_needs",
+  "missing_or_found_people",
+  "injured_or_dead_people",
+]);
+
+const PLAIN_LABELS: Record<string, string> = {
+  requests_or_urgent_needs: "urgent request",
+  injured_or_dead_people: "injured or dead",
+  missing_or_found_people: "missing or found",
+  displaced_people_and_evacuations: "displaced people and evacuations",
+  infrastructure_and_utility_damage: "infrastructure and utility damage",
+  rescue_volunteering_or_donation_effort: "rescue, volunteering or donation effort",
+  caution_and_advice: "caution and advice",
+  other_relevant_information: "other relevant information",
+  sympathy_and_support: "sympathy and support",
+  not_humanitarian: "not humanitarian",
+  dont_know_cant_judge: "can't judge",
+};
+
+export function plainLabel(category: string): string {
+  return PLAIN_LABELS[category] ?? category.replace(/_/g, " ");
+}
+
 export function modelLabel(model: string): string {
   if (model === "claude-sonnet-5-5") return "Claude Sonnet 5.5";
   if (model.startsWith("deepseek")) return "DeepSeek V4.1 Flash";

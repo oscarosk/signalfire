@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from bench.dev_eval import call_cost, load_prices
 from signalfire.classify import RawResponse
 from signalfire.data import load_split
-from signalfire.display import display_text
+from signalfire.display import display_text, is_specific
 from signalfire.pipeline import Pipeline, clean
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -248,6 +248,28 @@ def outcome_to_replay_record(outcome, prices: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- endpoints
 
 
+def specific_stats() -> dict[str, Any] | None:
+    """Specific-vs-general urgency stats computed from the replay data."""
+    try:
+        replay = load_replay()
+    except FileNotFoundError:
+        return None
+    board = [r for r in replay if r.get("route") == "board"]
+    if not board:
+        return None
+    specific = [r for r in board if is_specific(r["final"])]
+    specific_urgent = sum(1 for r in specific if r.get("true_priority") == "P1")
+    board_urgent = sum(1 for r in board if r.get("true_priority") == "P1")
+    return {
+        "specific_total": len(specific),
+        "specific_urgent": specific_urgent,
+        "specific_share": specific_urgent / len(specific) if specific else 0.0,
+        "board_total": len(board),
+        "board_urgent": board_urgent,
+        "board_share": board_urgent / len(board) if board else 0.0,
+    }
+
+
 @app.get("/api/summary")
 def api_summary() -> JSONResponse:
     benchmark = (
@@ -263,7 +285,12 @@ def api_summary() -> JSONResponse:
         if CONFIG_PATH.exists()
         else None
     )
-    return JSONResponse({"benchmark": benchmark, "summary_md": summary_md, "config": config})
+    return JSONResponse({
+        "benchmark": benchmark,
+        "summary_md": summary_md,
+        "config": config,
+        "specific_stats": specific_stats(),
+    })
 
 
 async def cached_stream(rate: float) -> AsyncIterator[str]:

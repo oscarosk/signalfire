@@ -129,8 +129,18 @@ export interface Benchmark {
   notes: string[];
 }
 
+export interface SpecificStats {
+  specific_total: number;
+  specific_urgent: number;
+  specific_share: number;
+  board_total: number;
+  board_urgent: number;
+  board_share: number;
+}
+
 export interface Summary {
   benchmark: Benchmark | null;
   summary_md: string;
   config: Record<string, unknown> | null;
+  specific_stats?: SpecificStats | null;
 }

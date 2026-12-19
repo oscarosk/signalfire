@@ -101,16 +101,19 @@ function Lane({ lane, cards, decisions, showLabels, expanded, onToggleExpand, on
           <div data-general-section={lane.id}>
             <button
               data-general-toggle={lane.id}
+              aria-expanded={expanded}
               onClick={onToggleExpand}
-              className="flex w-full items-center justify-between gap-1 rounded-md border border-stone-300 bg-stone-100 px-2 py-1.5 text-left text-[12px] font-medium text-stone-600 hover:bg-stone-200/70"
+              title={expanded ? "Collapse general cards" : "Expand general cards"}
+              className="flex w-full items-center gap-1.5 py-1 text-[12px] font-medium text-stone-500 hover:text-stone-700"
             >
-              <span>
-                <span className="mr-1 inline-block w-2 text-stone-400">{expanded ? "▾" : "▸"}</span>
-                General appeals and reports ({general.length})
+              <span className="h-px flex-1 bg-stone-300" />
+              <span className="whitespace-nowrap">
+                {expanded ? "▾" : "▸"} General appeals and reports ({general.length})
               </span>
+              <span className="h-px flex-1 bg-stone-300" />
             </button>
             {expanded && (
-              <div className="mt-2 space-y-2">
+              <div className="mt-1.5 space-y-2">
                 {general.map((card) => (
                   <CardView
                     key={card.id}
@@ -549,9 +552,9 @@ export default function App() {
                   cards={cards}
                   decisions={decisions}
                   showLabels={showLabels}
-                  expanded={!!expandedLanes[lane.id]}
+                  expanded={expandedLanes[lane.id] ?? true}
                   onToggleExpand={() =>
-                    setExpandedLanes((prev) => ({ ...prev, [lane.id]: !prev[lane.id] }))
+                    setExpandedLanes((prev) => ({ ...prev, [lane.id]: !(prev[lane.id] ?? true) }))
                   }
                   onDecide={onDecide}
                   onOpen={setSelected}

@@ -107,6 +107,24 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
                 true P1 posts are specific. {bench.comparisons.arm_a_board_p1_specific.definition}
               </p>
             )}
+            {summary?.specific_stats && (
+              <p
+                data-specific-compare
+                className="mt-2 rounded-md border border-stone-200 bg-stone-50 p-2 text-[12px] leading-snug text-stone-600"
+              >
+                Specific cards were truly urgent{" "}
+                <span className="font-semibold text-stone-800">
+                  {summary.specific_stats.specific_urgent} of {summary.specific_stats.specific_total} times (
+                  {Math.round(summary.specific_stats.specific_share * 100)}%)
+                </span>{" "}
+                vs{" "}
+                <span className="font-semibold text-stone-800">
+                  {summary.specific_stats.board_urgent} of {summary.specific_stats.board_total} (
+                  {Math.round(summary.specific_stats.board_share * 100)}%)
+                </span>{" "}
+                across the board.
+              </p>
+            )}
           </section>
 
           <section>
