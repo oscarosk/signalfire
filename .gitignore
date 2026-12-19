@@ -22,3 +22,7 @@ web/.vite/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local evaluation outputs (derived from the HumAID data; do not redistribute)
+results/dev_cache.jsonl
+results/dev_eval.log

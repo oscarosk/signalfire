@@ -49,7 +49,8 @@ async def main() -> None:
                     continue
                 r, rec = out.result, out.record
                 print(
-                    f"  lane={r.lane} priority={r.priority} confidence={r.confidence:.2f} "
+                    f"  category={r.category} (lane={r.lane}, priority={r.priority}) "
+                    f"confidence={r.confidence:.2f} "
                     f"possibly_urgent={r.possibly_urgent} model={rec.model} "
                     f"latency_ms={rec.latency_ms:.0f} tokens={rec.input_tokens}/{rec.output_tokens}"
                 )

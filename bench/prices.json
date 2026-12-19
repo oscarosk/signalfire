@@ -1,3 +1,41 @@
 {
-  "note": "Public list prices used for cost estimates. Fill in before benchmarking."
+  "currency": "USD",
+  "unit": "per 1M tokens (input / output)",
+  "note": "Public list prices fetched 2026-12-19. Cost figures computed from these are estimates, not billed amounts.",
+  "sources": {
+    "fireworks": "https://docs.fireworks.ai/serverless/pricing",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
+  "models": {
+    "deepseek-v4p1-flash-1214-ultrafast": {
+      "input": 0.375,
+      "output": 1.5,
+      "source": "Fireworks: DeepSeek V4.1 Flash 1214 Ultra-fast (Preview)"
+    },
+    "kimi-k3p1-pro-ultrafast": {
+      "input": 5.0,
+      "output": 25.0,
+      "source": "Fireworks: Kimi K3.1 Pro Ultra-fast (Preview)"
+    },
+    "glm-5p3": {
+      "input": 1.4,
+      "output": 4.4,
+      "source": "Fireworks: GLM 5.3 Standard (assumed match for glm-5p3)"
+    },
+    "claude-opus-5-5": {
+      "input": 4.0,
+      "output": 20.0,
+      "source": "Anthropic: Claude Opus 5.5"
+    },
+    "claude-sonnet-5-5": {
+      "input": 2.0,
+      "output": 10.0,
+      "source": "Anthropic: Claude Sonnet 5.5"
+    },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5,
+      "source": "Anthropic: Claude Haiku 5.5 (prompts up to 100k tokens)"
+    }
+  }
 }

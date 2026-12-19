@@ -1,10 +1,14 @@
 """Async Fireworks chat completions client for SignalFire triage.
 
+The model classifies each post into one of the 11 HumAID categories (official
+definitions from Alam et al., ICWSM 2021, "HumAID: Human-Annotated Disaster
+Incidents Data from Twitter"). Category -> lane/priority mapping happens in code
+via ``signalfire.data.LABEL_MAP``.
+
 All product model calls go to model ``auto`` (Nexus Auto). Effort is sent as the
-top-level ``reasoning_effort`` parameter (``low`` / ``medium`` / ``high``), which
-the Fireworks reasoning guide documents for chat completions; the Nexus Auto page
-itself only documents effort as a harness setting, so ``auto`` support is checked
-by the live smoke test in ``scripts/smoke_classify.py``.
+top-level ``reasoning_effort`` parameter (``low`` / ``medium`` / ``high``); the
+Fireworks reasoning guide documents it for chat completions and ``auto`` accepts
+it (see the live smoke test in ``scripts/smoke_classify.py``).
 
 API keys are read from the environment (``.env`` via python-dotenv) and are never
 printed or logged.
@@ -23,27 +27,67 @@ import httpx
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from signalfire.data import LABEL_MAP
+
 load_dotenv()
 
 BASE_URL = "https://api.fireworks.ai/inference/v1"
 MODEL = "auto"
 Effort = Literal["low", "medium", "high"]
 
+# Bump when the prompt, schema or few-shot examples change so cached responses
+# from an older prompt are not reused.
+PROMPT_VERSION = "cat-v1"
+
+HumAIDCategory = Literal[
+    "caution_and_advice",
+    "sympathy_and_support",
+    "requests_or_urgent_needs",
+    "displaced_people_and_evacuations",
+    "injured_or_dead_people",
+    "missing_or_found_people",
+    "infrastructure_and_utility_damage",
+    "rescue_volunteering_or_donation_effort",
+    "other_relevant_information",
+    "not_humanitarian",
+    "dont_know_cant_judge",
+]
+
+# Official HumAID category definitions (Alam et al., ICWSM 2021, Section 4).
+CATEGORY_DEFINITIONS: list[tuple[HumAIDCategory, str]] = [
+    ("requests_or_urgent_needs", "Reports of urgent needs or supplies such as food, water, clothing, money, medical supplies or blood."),
+    ("missing_or_found_people", "Reports of missing or found people due to the disaster event."),
+    ("injured_or_dead_people", "Reports of injured or dead people due to the disaster."),
+    ("displaced_people_and_evacuations", "People who have relocated due to the crisis, even for a short time (includes evacuations)."),
+    ("infrastructure_and_utility_damage", "Reports of any type of damage to infrastructure such as buildings, houses, roads, bridges, power lines, communication poles, or vehicles."),
+    ("rescue_volunteering_or_donation_effort", "Reports of any type of rescue, volunteering, or donation efforts such as people being transported to safe places, people being evacuated, people receiving medical aid or food, people in shelter facilities, donation of money, or services."),
+    ("caution_and_advice", "Reports of warnings issued or lifted, guidance and tips related to the disaster."),
+    ("other_relevant_information", "If the tweet does not belong to any of the above categories, but it still contains important information useful for humanitarian aid."),
+    ("sympathy_and_support", "Tweets with prayers, thoughts, and emotional support."),
+    ("not_humanitarian", "If the tweet does not convey humanitarian aid-related information."),
+    ("dont_know_cant_judge", "If the tweet is irrelevant or cannot be judged due to non-English content."),
+]
+
+_DEFS_TEXT = "\n".join(f"- {name}: {definition}" for name, definition in CATEGORY_DEFINITIONS)
+
 SYSTEM_PROMPT = (
     "You triage social media posts written during a disaster for relief coordinators. "
-    "Classify one post. P1 means a person needs help now (a request for rescue, food, "
-    "water, medicine or shelter; a missing or found person; someone injured or dead). "
-    "P2 means useful situational information (damage, displacement, volunteering or "
-    "donations). P3 means everything else (advice, sympathy, news, unrelated). Missing "
-    "a real P1 is the worst mistake: if a post could plausibly be P1, set "
-    "possibly_urgent to true. Extract need, place, people_count and contact only if "
-    "the post states them; never guess. Reply with JSON matching the schema and "
-    "nothing else."
+    "Classify one post into exactly one HumAID category, using these official category definitions:\n"
+    f"{_DEFS_TEXT}\n\n"
+    "Choose the single category that best fits what the post itself reports. A post that asks for "
+    "help or supplies for people affected by the disaster is requests_or_urgent_needs, even if it "
+    "mentions donations or volunteers. Reports about rescuers, donations, volunteers or people "
+    "being helped are rescue_volunteering_or_donation_effort. A news report that people were "
+    "injured or died is injured_or_dead_people.\n\n"
+    "Recall matters most. P1 categories are requests_or_urgent_needs, missing_or_found_people and "
+    "injured_or_dead_people. Missing a real P1 is the worst mistake: if a post could plausibly be "
+    "one of these, set possibly_urgent to true. Extract need, place, people_count and contact only "
+    "if the post states them; never guess. confidence is your probability (0 to 1) that the "
+    "category is right. Reply with JSON matching the schema and nothing else."
 )
 
 SCHEMA_HINT = """{
-  "lane": "urgent_request | missing_found | injured | other_p2 | background",
-  "priority": "P1 | P2 | P3",
+  "category": "one of the 11 HumAID category names",
   "confidence": 0.0,
   "possibly_urgent": false,
   "need": "string or null",
@@ -53,14 +97,141 @@ SCHEMA_HINT = """{
   "reason": "one short sentence"
 }"""
 
+# Few-shot examples, all from train splits only (Kerala 2018 unless noted), with
+# @handles, URLs and emoji removed. HumAID Kerala has no missing_or_found_people
+# rows in any split, so that category's examples come from the Maryland floods
+# 2018 train split; HumAID has no usable dont_know_cant_judge train rows, so that
+# category is defined in the prompt but has no example.
+FEW_SHOT: list[tuple[str, dict[str, Any]]] = [
+    (
+        "Need lunch for about 1000 people at Vypin camp, Kochi. Please do contact Arjun: 96451 97836",
+        {"category": "requests_or_urgent_needs", "confidence": 0.95, "possibly_urgent": True,
+         "need": "lunch for about 1000 people", "place": "Vypin camp, Kochi", "people_count": 1000,
+         "contact": "Arjun: 96451 97836", "reason": "A camp asks for food for 1000 people and gives a contact."},
+    ),
+    (
+        "A Family Need urgent Help. contact number: 8113889990, Chattukulam Siva Temple Rd, Kadungalloor, Aluva, Kerala 683511",
+        {"category": "requests_or_urgent_needs", "confidence": 0.93, "possibly_urgent": True,
+         "need": "urgent help", "place": "Kadungalloor, Aluva, Kerala", "people_count": None,
+         "contact": "8113889990", "reason": "A family asks for urgent help and gives a contact and address."},
+    ),
+    (
+        "One man is still missing after flash flooding tore down historic Main Street in Ellicott City, Maryland over the weekend",
+        {"category": "missing_or_found_people", "confidence": 0.92, "possibly_urgent": True,
+         "need": None, "place": "Ellicott City, Maryland", "people_count": 1, "contact": None,
+         "reason": "Reports one man missing after flash flooding."},
+    ),
+    (
+        "Flash Floods Surge Through Town in Maryland, One Person Is Missing",
+        {"category": "missing_or_found_people", "confidence": 0.9, "possibly_urgent": True,
+         "need": None, "place": "Maryland", "people_count": 1, "contact": None,
+         "reason": "Reports one person missing after flash floods."},
+    ),
+    (
+        "Over 100 killed in Kerala in just one day as flood crisis worsens",
+        {"category": "injured_or_dead_people", "confidence": 0.95, "possibly_urgent": True,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Reports more than 100 people killed by the floods."},
+    ),
+    (
+        "Flood-ravaged Kerala: Deadly rat fever kills at least 12 people",
+        {"category": "injured_or_dead_people", "confidence": 0.93, "possibly_urgent": True,
+         "need": None, "place": "Kerala", "people_count": 12, "contact": None,
+         "reason": "Reports at least 12 deaths from rat fever after the floods."},
+    ),
+    (
+        "Following floods, 20 Kerala families forced to live in a cemetery",
+        {"category": "displaced_people_and_evacuations", "confidence": 0.9, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Reports families displaced from their homes after the floods."},
+    ),
+    (
+        "The houseboats of the backwaters of Alappuzha have become homes for many flood displaced people in Kuttanad.",
+        {"category": "displaced_people_and_evacuations", "confidence": 0.88, "possibly_urgent": False,
+         "need": None, "place": "Kuttanad, Alappuzha", "people_count": None, "contact": None,
+         "reason": "Reports people displaced by floods now living in houseboats."},
+    ),
+    (
+        "80 percent of roads demolished in Idukki | Kerala Flood 2018",
+        {"category": "infrastructure_and_utility_damage", "confidence": 0.93, "possibly_urgent": False,
+         "need": None, "place": "Idukki", "people_count": None, "contact": None,
+         "reason": "Reports severe road damage in Idukki."},
+    ),
+    (
+        "Homes ravaged by the floods. The water is slowly receding, but the damage left behind is staggering.",
+        {"category": "infrastructure_and_utility_damage", "confidence": 0.88, "possibly_urgent": False,
+         "need": None, "place": None, "people_count": None, "contact": None,
+         "reason": "Reports damage to homes from the floods."},
+    ),
+    (
+        "UAE Gives Rs 700 Crores For Kerala Floods",
+        {"category": "rescue_volunteering_or_donation_effort", "confidence": 0.92, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Reports a large donation for Kerala flood relief."},
+    ),
+    (
+        "Keralas big salute to fishermen who rescued flood victims",
+        {"category": "rescue_volunteering_or_donation_effort", "confidence": 0.9, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Reports fishermen rescuing flood victims."},
+    ),
+    (
+        "Kerala alerted for heavy rain, asserts IMD",
+        {"category": "caution_and_advice", "confidence": 0.88, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Reports a weather warning issued for heavy rain."},
+    ),
+    (
+        "Landslides are happening in hilly areas. People please be cautious. Please avoid travelling unless it is very urgent.",
+        {"category": "caution_and_advice", "confidence": 0.9, "possibly_urgent": False,
+         "need": None, "place": None, "people_count": None, "contact": None,
+         "reason": "Gives safety advice about landslides and travel."},
+    ),
+    (
+        "Kerala: Restoration work started at Chalakudy market in Thrissur after a decrease in the water level in the district.",
+        {"category": "other_relevant_information", "confidence": 0.85, "possibly_urgent": False,
+         "need": None, "place": "Chalakudy, Thrissur", "people_count": None, "contact": None,
+         "reason": "General update on recovery work after water levels fell."},
+    ),
+    (
+        "Indian Railways has restored all affected tracks, normal Rail traffic is being restored from today",
+        {"category": "other_relevant_information", "confidence": 0.85, "possibly_urgent": False,
+         "need": None, "place": None, "people_count": None, "contact": None,
+         "reason": "Update on rail services being restored."},
+    ),
+    (
+        "Praying for everyone affected by the Kerala floods.",
+        {"category": "sympathy_and_support", "confidence": 0.95, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "A prayer for people affected by the floods."},
+    ),
+    (
+        "My thoughts and prayers are with Kerala and its beautiful people, may God protect you.",
+        {"category": "sympathy_and_support", "confidence": 0.95, "possibly_urgent": False,
+         "need": None, "place": "Kerala", "people_count": None, "contact": None,
+         "reason": "Expresses thoughts and prayers for Kerala."},
+    ),
+    (
+        "Two disasters. One is flood another is fake news.",
+        {"category": "not_humanitarian", "confidence": 0.8, "possibly_urgent": False,
+         "need": None, "place": None, "people_count": None, "contact": None,
+         "reason": "A comment about fake news that gives no humanitarian information."},
+    ),
+    (
+        "Karnataka also consumes beef, why no floods here?",
+        {"category": "not_humanitarian", "confidence": 0.85, "possibly_urgent": False,
+         "need": None, "place": None, "people_count": None, "contact": None,
+         "reason": "A political remark unrelated to humanitarian aid."},
+    ),
+]
+
 
 class TriageResult(BaseModel):
-    """The JSON schema in SPEC.md."""
+    """Model output: a HumAID category plus confidence, urgency flag and extractions."""
 
     model_config = ConfigDict(extra="ignore")
 
-    lane: Literal["urgent_request", "missing_found", "injured", "other_p2", "background"]
-    priority: Literal["P1", "P2", "P3"]
+    category: HumAIDCategory
     confidence: float = Field(ge=0.0, le=1.0)
     possibly_urgent: bool
     need: str | None = None
@@ -68,6 +239,20 @@ class TriageResult(BaseModel):
     people_count: int | None = None
     contact: str | None = None
     reason: str = ""
+
+    @property
+    def label(self) -> str:
+        """The HumAID label name (same string as the category)."""
+        return self.category
+
+    @property
+    def lane(self) -> str:
+        return LABEL_MAP[self.category][0]
+
+    @property
+    def priority(self) -> str | None:
+        """P1, P2, P3, or None when the category is excluded from scoring."""
+        return LABEL_MAP[self.category][1]
 
 
 class CallRecord(BaseModel):
@@ -79,6 +264,28 @@ class CallRecord(BaseModel):
     output_tokens: int
     effort: str
     arm: str = "A"
+
+
+class RawResponse(BaseModel):
+    """Unparsed model response, as stored in the dev cache."""
+
+    model: str
+    content: str
+    latency_ms: float
+    input_tokens: int
+    output_tokens: int
+    effort: str
+    arm: str = "A"
+
+    def record(self) -> CallRecord:
+        return CallRecord(
+            model=self.model,
+            latency_ms=self.latency_ms,
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens,
+            effort=self.effort,
+            arm=self.arm,
+        )
 
 
 class Classification(BaseModel):
@@ -154,7 +361,11 @@ class FireworksClassifier:
         effort: Effort = "low",
         previous: TriageResult | dict | None = None,
     ) -> dict[str, Any]:
-        user = f"Post:\n{text}\n\nReply with JSON matching this schema:\n{SCHEMA_HINT}"
+        messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for example_text, example_answer in FEW_SHOT:
+            messages.append({"role": "user", "content": self._user_content(example_text)})
+            messages.append({"role": "assistant", "content": json.dumps(example_answer)})
+        user = self._user_content(text)
         if previous is not None:
             first = previous.model_dump_json() if isinstance(previous, TriageResult) else json.dumps(previous)
             user += (
@@ -163,24 +374,26 @@ class FireworksClassifier:
             )
         if effort == "high":
             user += "\n\nReason carefully before answering; a missed P1 is the worst outcome."
+        messages.append({"role": "user", "content": user})
         return {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user},
-            ],
+            "messages": messages,
             "temperature": 0,
             "reasoning_effort": effort,
         }
 
-    async def classify(
+    @staticmethod
+    def _user_content(text: str) -> str:
+        return f"Post:\n{text}\n\nReply with JSON matching this schema:\n{SCHEMA_HINT}"
+
+    async def call_raw(
         self,
         text: str,
         *,
         effort: Effort = "low",
         previous: TriageResult | dict | None = None,
         arm: str = "A",
-    ) -> Classification:
+    ) -> RawResponse:
         payload = self.build_payload(text, effort, previous)
         async with self._semaphore:
             response, latency_ms = await self._post_with_retries(payload)
@@ -195,15 +408,26 @@ class FireworksClassifier:
             content = "".join(
                 block.get("text", "") for block in content if isinstance(block, dict)
             )
-        record = CallRecord(
+        return RawResponse(
             model=body.get("model", ""),
+            content=content,
             latency_ms=latency_ms,
             input_tokens=int(usage.get("prompt_tokens") or 0),
             output_tokens=int(usage.get("completion_tokens") or 0),
             effort=effort,
             arm=arm,
         )
-        return Classification(result=parse_result(content), record=record)
+
+    async def classify(
+        self,
+        text: str,
+        *,
+        effort: Effort = "low",
+        previous: TriageResult | dict | None = None,
+        arm: str = "A",
+    ) -> Classification:
+        raw = await self.call_raw(text, effort=effort, previous=previous, arm=arm)
+        return Classification(result=parse_result(raw.content), record=raw.record())
 
     async def _post_with_retries(self, payload: dict[str, Any]) -> tuple[httpx.Response, float]:
         last_error: Exception | None = None

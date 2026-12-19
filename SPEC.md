@@ -37,10 +37,11 @@ Dev split: prompt work and threshold tuning only. Test split: reported benchmark
 ## Pipeline (per message)
 
 1. **Clean** (plain code): unescape HTML entities (e.g. `&amp;`, `&gt;`), normalise whitespace, strip URLs and `@handles`, drop exact duplicates and retweets, flag near-duplicates for grouping, detect language.
-2. **First pass**: model `auto`, low effort. Returns the schema below.
-3. **Escalate** if any of: `confidence < THRESHOLD` (default 0.8, tuned on dev), `priority == "P1"`, `possibly_urgent == true` while priority is not P1. Second call: model `auto`, high effort, same schema, the first-pass answer included for context.
-4. **Route**: final P1, or still `confidence < THRESHOLD` after escalation, goes to the board. Everything else is stored and searchable.
-5. Record for every call: response `model` field, latency (ms), input tokens, output tokens, effort level, arm.
+2. **First pass**: model `auto`, low effort. The model predicts the HumAID category (one of the 11 labels) using the official HumAID category definitions (Alam et al., ICWSM 2021), with one or two short few-shot examples per category taken from the train split only. It returns the schema below. Category to lane and priority is mapped in code with `LABEL_MAP` in `signalfire/data.py`; the model never outputs a lane or priority.
+3. **Safety net** (plain code): keyword and regex triggers on the cleaned text — `stranded`, `trapped`, `marooned`, `rescue`, `SOS`, urgent-need phrases such as `need boat`, `need food`, `need water`, `need medicine`, `urgent`, `emergency`, `please help`, `missing`, and phone numbers. Any match forces escalation, whatever the first pass said. Recall first: a false trigger costs one extra call; a missed P1 costs a person help.
+4. **Escalate** if any of: the safety net fired, `confidence < THRESHOLD` (default 0.8, tuned on dev), `priority == "P1"`, `possibly_urgent == true` while priority is not P1, or the category is `dont_know_cant_judge` (excluded, so not scored as P1). Second call: model `auto`, high effort, same schema, the first-pass answer included for context.
+5. **Route**: final P1, an excluded category, or still `confidence < THRESHOLD` after escalation, goes to the board. Everything else is stored and searchable.
+6. Record for every call: response `model` field, latency (ms), input tokens, output tokens, effort level, arm.
 
 Verify in the Nexus docs how effort is passed to `auto` through the API. If it can't be, use a stricter "reason carefully" instruction for the escalation call and note it in the README.
 
@@ -48,8 +49,7 @@ Verify in the Nexus docs how effort is passed to `auto` through the API. If it c
 
 ```json
 {
-  "lane": "urgent_request | missing_found | injured | other_p2 | background",
-  "priority": "P1 | P2 | P3",
+  "category": "one of the 11 HumAID labels",
   "confidence": 0.0,
   "possibly_urgent": false,
   "need": "string or null",
@@ -60,9 +60,25 @@ Verify in the Nexus docs how effort is passed to `auto` through the API. If it c
 }
 ```
 
+`lane` and `priority` are derived from `category` in code via `LABEL_MAP`. `confidence` is the model's probability that the category is right. `possibly_urgent` means the post could plausibly be P1.
+
 ## System prompt (first pass and escalation)
 
-> You triage social media posts written during a disaster for relief coordinators. Classify one post. P1 means a person needs help now (a request for rescue, food, water, medicine or shelter; a missing or found person; someone injured or dead). P2 means useful situational information (damage, displacement, volunteering or donations). P3 means everything else (advice, sympathy, news, unrelated). Missing a real P1 is the worst mistake: if a post could plausibly be P1, set possibly_urgent to true. Extract need, place, people_count and contact only if the post states them; never guess. Reply with JSON matching the schema and nothing else.
+The system prompt in `signalfire/classify.py` gives the model the official HumAID category definitions (Alam et al., ICWSM 2021):
+
+- requests_or_urgent_needs: reports of urgent needs or supplies such as food, water, clothing, money, medical supplies or blood
+- missing_or_found_people: reports of missing or found people due to the disaster event
+- injured_or_dead_people: reports of injured or dead people due to the disaster
+- displaced_people_and_evacuations: people who have relocated due to the crisis, even for a short time (includes evacuations)
+- infrastructure_and_utility_damage: reports of any type of damage to infrastructure such as buildings, houses, roads, bridges, power lines, communication poles, or vehicles
+- rescue_volunteering_or_donation_effort: reports of any type of rescue, volunteering, or donation efforts such as people being transported to safe places, evacuated, receiving medical aid or food, in shelter facilities, or donations of money or services
+- caution_and_advice: reports of warnings issued or lifted, guidance and tips related to the disaster
+- other_relevant_information: does not belong to the above but still contains important information useful for humanitarian aid
+- sympathy_and_support: prayers, thoughts, and emotional support
+- not_humanitarian: does not convey humanitarian aid-related information
+- dont_know_cant_judge: irrelevant or cannot be judged due to non-English content
+
+It adds: recall matters most, P1 categories are requests_or_urgent_needs, missing_or_found_people and injured_or_dead_people, missing a real P1 is the worst mistake, set `possibly_urgent` to true if the post could plausibly be one of them, extract need, place, people_count and contact only if stated, and reply with JSON only. Few-shot examples (one or two per category, train split only; `missing_or_found_people` examples come from the Maryland floods 2018 train split because Kerala has none) are sent as user/assistant turns before the post.
 
 ## Server
 
@@ -95,6 +111,8 @@ FastAPI. `GET /stream?mode=live|cached&rate=20` sends Server-Sent Events:
 - D (optional): arm A without escalation
 
 Metrics: P1 recall (headline), P1 precision, board load (share of messages shown to a human), macro F1 over the four lanes, p50 and p95 time to flag, throughput at fixed concurrency, estimated cost per 1,000 messages, model split. Write `results/benchmark.json` and per-message `results/runs/<arm>.jsonl`. Resume safely.
+
+Dev evaluation (`bench/dev_eval.py`): runs the pipeline on the full dev split (814) and caches every raw response (first pass and escalation pass) in `results/dev_cache.jsonl`, so thresholds can be re-scored with `--no-api` and no new API calls. It reports P1 recall (with counts), P1 precision, board load, escalation share, how often the safety net fired, model split (including how often Claude served) and estimated cost (from public list prices in `bench/prices.json`, labeled as estimates) for thresholds 0.6, 0.7, 0.8 and 0.9. Dev is for prompt work and threshold tuning only.
 
 ## Repo layout
 
