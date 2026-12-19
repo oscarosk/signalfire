@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from signalfire.classify import (
     CallRecord,
+    Classification,
     ClassificationError,
     ClaudeReviewer,
     FireworksClassifier,
@@ -118,6 +119,20 @@ def route(
     return "store"
 
 
+MODEL_ERROR_REASON = "model error"
+NEEDS_HUMAN_CHECK_LANE = "needs_human_check"
+
+
+def model_error_result() -> TriageResult:
+    """Placeholder triage result for messages whose model calls all failed."""
+    return TriageResult(
+        category="dont_know_cant_judge",
+        confidence=0.0,
+        possibly_urgent=True,
+        reason=MODEL_ERROR_REASON,
+    )
+
+
 class PipelineOutcome(BaseModel):
     id: str
     text: str
@@ -129,11 +144,12 @@ class PipelineOutcome(BaseModel):
     escalate_reasons: list[str]
     safety_net_triggers: list[str]
     route: Literal["board", "store"]
+    lane: str
     latency_ms: float
     review: TriageResult | None = None
     review_record: CallRecord | None = None
     review_reasons: list[str] = []
-    review_error: str | None = None
+    model_error: str | None = None
 
 
 class Pipeline:
@@ -143,18 +159,21 @@ class Pipeline:
         reviewer: ClaudeReviewer | None = None,
         threshold: float = DEFAULT_THRESHOLD,
         rule: Literal["a", "b"] = "a",
+        use_reviewer: bool = True,
     ) -> None:
         self._owns_classifier = classifier is None
         self.classifier = classifier or FireworksClassifier()
-        self._owns_reviewer = reviewer is None and bool(
+        self._owns_reviewer = reviewer is None and use_reviewer and bool(
             os.environ.get("ANTHROPIC_API_KEY")
         )
-        # No Anthropic key -> the optional Claude reviewer stage is skipped.
+        # No Anthropic key, or use_reviewer=False -> the optional Claude
+        # reviewer stage is skipped.
         self.reviewer = reviewer if reviewer is not None else (
             ClaudeReviewer() if self._owns_reviewer else None
         )
         self.threshold = threshold
         self.rule = rule
+        self.use_reviewer = use_reviewer
 
     async def __aenter__(self) -> "Pipeline":
         return self
@@ -182,65 +201,113 @@ class Pipeline:
         ``always_second_pass`` fetches the high-effort answer even when the
         escalation rule would not, so a dev cache can be re-scored at any
         threshold without new API calls. ``escalated`` still reflects the rule.
+
+        Fail-safe: if any model call fails after retries (HTTP error, timeout
+        or invalid JSON) the exception is not raised. The message is routed to
+        the board with lane ``needs_human_check``, reason ``model error`` and
+        the error recorded in ``model_error``.
         """
         limit = self.threshold if threshold is None else threshold
         routing = self.rule if rule is None else rule
         text = clean(raw_text)
         triggers = safety_net_triggers(text)
 
-        first = await self.classifier.classify(text, effort="low", arm="A")
-        reasons = escalation_reasons(first.result, triggers, limit)
-        escalated = bool(reasons)
+        model_error: str | None = None
+        first: Classification | None = None
+        second: Classification | None = None
+        review: Classification | None = None
+        reasons: list[str] = []
+        escalated = False
+        review_reasons: list[str] = []
+        final: TriageResult | None = None
+        latency = 0.0
 
-        second = None
-        if escalated or always_second_pass:
-            second = await self.classifier.classify(
-                text, effort="high", previous=first.result, arm="A"
-            )
-
-        final = second.result if escalated and second is not None else first.result
-        latency = first.record.latency_ms + (second.record.latency_ms if second else 0.0)
+        try:
+            first = await self.classifier.classify(text, effort="low", arm="A")
+        except Exception as exc:
+            model_error = f"first pass failed: {exc}"
+        if first is not None:
+            latency += first.record.latency_ms
+            reasons = escalation_reasons(first.result, triggers, limit)
+            escalated = bool(reasons)
+            final = first.result
+        if first is not None and model_error is None and (escalated or always_second_pass):
+            try:
+                second = await self.classifier.classify(
+                    text, effort="high", previous=first.result, arm="A"
+                )
+            except Exception as exc:
+                model_error = f"second pass failed: {exc}"
+            else:
+                latency += second.record.latency_ms
+                if escalated:
+                    final = second.result
 
         # Third stage: Claude reviewer. Only when the message still looks urgent
         # (safety net fired or possibly_urgent) but the final category is not P1.
-        review_reasons: list[str] = []
-        if final.priority != "P1" and (triggers or final.possibly_urgent):
+        if model_error is None and final is not None and final.priority != "P1" and (
+            triggers or final.possibly_urgent
+        ):
             review_reasons = [name for name, on in
                               (("safety_net", bool(triggers)), ("possibly_urgent", final.possibly_urgent)) if on]
-        review = None
-        review_error = None
-        if review_reasons:
             if self.reviewer is None:
-                review_error = "Claude reviewer unavailable (no ANTHROPIC_API_KEY)"
+                if self.use_reviewer:
+                    model_error = "claude reviewer unavailable (no ANTHROPIC_API_KEY)"
+                # else: the reviewer stage is disabled on purpose, not an error
             else:
                 try:
                     review = await self.reviewer.classify(text, arm="A")
-                    final = review.result
+                except Exception as exc:
+                    model_error = f"claude reviewer failed: {exc}"
+                else:
                     latency += review.record.latency_ms
-                except Exception as exc:  # reviewer failure keeps the pipeline answer
-                    review_error = f"claude reviewer failed: {exc}"
+                    final = review.result
+
+        if model_error is not None:
+            # Fail-safe routing: never drop a message because a model call died.
+            if final is not None:
+                final = final.model_copy(update={"reason": MODEL_ERROR_REASON})
+            else:
+                final = model_error_result()
+            destination: Literal["board", "store"] = "board"
+            lane = NEEDS_HUMAN_CHECK_LANE
+        else:
+            assert final is not None
+            destination = route(
+                final, limit, rule=routing, safety_net_fired=bool(triggers)
+            )
+            lane = final.lane
 
         return PipelineOutcome(
             id=str(tweet_id),
             text=text,
-            first=first.result,
+            first=(first.result if first is not None else final),
             final=final,
-            first_record=first.record,
-            second_record=second.record if second else None,
+            first_record=(
+                first.record if first is not None
+                else CallRecord(
+                    model="none", latency_ms=0.0, input_tokens=0, output_tokens=0,
+                    effort="none", arm="A",
+                )
+            ),
+            second_record=second.record if second is not None else None,
             escalated=escalated,
             escalate_reasons=reasons,
             safety_net_triggers=triggers,
-            route=route(final, limit, rule=routing, safety_net_fired=bool(triggers)),
+            route=destination,
+            lane=lane,
             latency_ms=latency,
-            review=review.result if review else None,
-            review_record=review.record if review else None,
+            review=review.result if review is not None else None,
+            review_record=review.record if review is not None else None,
             review_reasons=review_reasons,
-            review_error=review_error,
+            model_error=model_error,
         )
 
 
 __all__ = [
     "DEFAULT_THRESHOLD",
+    "MODEL_ERROR_REASON",
+    "NEEDS_HUMAN_CHECK_LANE",
     "Pipeline",
     "PipelineOutcome",
     "SAFETY_NET_PATTERNS",
@@ -248,6 +315,7 @@ __all__ = [
     "clean",
     "escalation_reasons",
     "is_retweet",
+    "model_error_result",
     "route",
     "safety_net_triggers",
 ]

@@ -1,0 +1,12 @@
+{
+  "prompt_version": "cat-v2",
+  "threshold": 0.6,
+  "routing_rule": "a",
+  "routing_rule_description": "board if final P1, excluded category, or final confidence < threshold",
+  "claude_reviewer": true,
+  "reviewer_model": "claude-sonnet-5-5",
+  "locked": true,
+  "locked_on": "2026-12-20",
+  "tuning_split": "dev",
+  "note": "Locked before running the Kerala test split. The test split is evaluated once with this configuration; no tuning on test."
+}

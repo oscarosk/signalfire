@@ -28,3 +28,7 @@ results/dev_cache.jsonl
 results/dev_eval.log
 results/claude_check.jsonl
 results/dev_eval.json
+results/bench_cache.jsonl
+results/runs/*
+!results/runs/.gitkeep
+results/bench.log

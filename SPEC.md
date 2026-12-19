@@ -40,9 +40,10 @@ Dev split: prompt work and threshold tuning only. Test split: reported benchmark
 2. **First pass**: model `auto`, low effort, prompt version `cat-v2`. The model predicts the HumAID category (one of the 11 labels) using the official HumAID category definitions (Alam et al., ICWSM 2021) plus a requests-vs-rescue rule (see below). Few-shot set: one example per category with usable train rows (Kerala 2018 train; `missing_or_found_people` from the Maryland floods 2018 train split; `dont_know_cant_judge` has no usable train rows and is defined in the prompt only), plus three extra `requests_or_urgent_needs` examples from the Kerala train split that look like a supply drive, a collection point and a volunteer call. The system prompt and all few-shot turns are sent first and byte-identical on every call, before the post, so the provider can cache the prefix; cached-token counts are recorded whenever the API returns them (Fireworks `usage.cached_tokens`, Anthropic `cache_read_input_tokens` / `cache_creation_input_tokens`). It returns the schema below. Category to lane and priority is mapped in code with `LABEL_MAP` in `signalfire/data.py`; the model never outputs a lane or priority.
 3. **Safety net** (plain code): keyword and regex triggers on the cleaned text — `stranded`, `trapped`, `marooned`, `rescue`, `SOS`, urgent-need phrases such as `need boat`, `need food`, `need water`, `need medicine`, `urgent`, `emergency`, `please help`, `missing`, and phone numbers. Any match forces escalation, whatever the first pass said. Recall first: a false trigger costs one extra call; a missed P1 costs a person help.
 4. **Escalate** if any of: the safety net fired, `confidence < THRESHOLD` (default 0.8, tuned on dev), `priority == "P1"`, `possibly_urgent == true` while priority is not P1, or the category is `dont_know_cant_judge` (excluded, so not scored as P1). Second call: model `auto`, high effort, same schema and same cached prefix, the first-pass answer appended after the post for context.
-5. **Claude reviewer** (optional third stage): only when the safety net fired or `possibly_urgent == true` on the final result and the final category is not P1. Calls Claude Sonnet 5.5 directly through the Anthropic API (`ANTHROPIC_API_KEY`) with the same system prompt and few-shot examples (cache breakpoints on the system prompt and the last few-shot example). Claude's answer is final for those messages. Recorded like every other call: arm A, the response `model` name, tokens, cached tokens and latency. If no Anthropic key is configured the stage is skipped and the pipeline answer stands.
+5. **Claude reviewer** (optional third stage): only when the safety net fired or `possibly_urgent == true` on the final result and the final category is not P1. Calls Claude Sonnet 5.5 directly through the Anthropic API (`ANTHROPIC_API_KEY`, client pinned to `https://api.anthropic.com` so an ambient `ANTHROPIC_BASE_URL` cannot redirect it) with the same system prompt and few-shot examples (cache breakpoints on the system prompt and the last few-shot example). Claude's answer is final for those messages. Recorded like every other call: arm A, the response `model` name, tokens, cached tokens and latency. If no Anthropic key is configured the stage is skipped and the pipeline answer stands.
 6. **Route**: configurable rule. Rule (a): final P1, an excluded category, or `confidence < THRESHOLD` goes to the board. Rule (b): rule (a) or the safety net fired. Everything else is stored and searchable. Dev evaluation scores both rules.
-7. Record for every call: response `model` field, latency (ms), input tokens (full-price), cached tokens read, cache-write tokens, output tokens, effort level, arm.
+7. **Fail-safe**: if any model call for a message fails after retries (HTTP error, timeout or invalid JSON), the exception is not raised. The message is routed to the board with lane `needs_human_check`, reason `model error`, and the error is recorded on the outcome (`model_error`). These messages count in every metric (they stay in board load, P1 denominators and a `model-error` count). If the first pass fails, no later stage is attempted.
+8. Record for every call: response `model` field, latency (ms), input tokens (full-price), cached tokens read, cache-write tokens, output tokens, effort level, arm.
 
 Verify in the Nexus docs how effort is passed to `auto` through the API. If it can't be, use a stricter "reason carefully" instruction for the escalation call and note it in the README.
 
@@ -102,16 +103,22 @@ FastAPI. `GET /stream?mode=live|cached&rate=20` sends Server-Sent Events:
 - Live or Cached toggle
 - Calm, clean, light background, no emoji, no graphic imagery
 
+## Locked configuration (benchmark)
+
+Locked on dev before running the test split, recorded in `results/config.json`: prompt `cat-v2`, threshold `0.6`, routing rule `(a)` (final P1, excluded category, or confidence < threshold), Claude reviewer on (`claude-sonnet-5-5`). The test split is evaluated once with this configuration and is not used for tuning.
+
 ## Benchmark
 
-`python bench/run.py --split test --arms A,B,C[,D]`
+`python bench/run.py --split test --arms A,B,C,D`
 
-- A: SignalFire pipeline on `auto`
-- B: every message to one Claude model via the Anthropic API, same prompt and schema
-- C: every message to one Fireworks open model (the Ultra-fast model), no escalation
-- D (optional): arm A without escalation
+- A: the full SignalFire pipeline with the locked configuration (prompt `cat-v2`, threshold 0.6, routing rule (a), Claude reviewer on).
+- D: arm A without the Claude reviewer (ablation).
+- B: Claude Sonnet 5.5 on every message, same prompt, few-shot examples and schema, via the Anthropic Message Batches API with prompt caching (`cache_control` breakpoints on the system prompt and last few-shot example). An estimated cost is printed first; if it is above $4, B runs on a fixed random sample of 600 test messages (seed 42) and the report says so.
+- C: `deepseek-v4p1-flash-1214-ultrafast` pinned through the Fireworks API, one pass (low effort), no escalation. One test call is made first; if it returns 403, arm C is skipped and the reason recorded in `results/benchmark.json`.
 
-Metrics: P1 recall (headline), P1 precision, board load (share of messages shown to a human), macro F1 over the four lanes, p50 and p95 time to flag, throughput at fixed concurrency, estimated cost per 1,000 messages, model split. Write `results/benchmark.json` and per-message `results/runs/<arm>.jsonl`. Resume safely.
+Single-pass arms (B, C) are routed with the locked rule (a) at threshold 0.6 so board metrics are comparable. Raw responses are cached in `results/bench_cache.jsonl` (git-ignored) keyed by message, so an interrupted run resumes without repeating API calls; failed calls are cached as errors and re-raised into the fail-safe path.
+
+Metrics per arm: P1 recall with counts, P1 on board with counts, board load, P1 precision, model-error count, median and p95 time to flag (per-message latency; arm B reports batch turnaround, since the Batches API has no per-request latency), estimated cost per 1,000 messages, model split and Claude share. Arm A also reports the Claude reviewer's calls, cost, categories changed and true P1 fixed/lost relative to arm D. Write `results/benchmark.json` (committed) and per-message `results/runs/<arm>.jsonl` (git-ignored: it contains dataset text).
 
 Dev evaluation (`bench/dev_eval.py`): runs the pipeline on the full dev split (814) and caches every raw response (first pass, escalation pass and Claude reviewer pass for every message that could need one) in `results/dev_cache.jsonl`, so thresholds and routing rules can be re-scored with `--no-api` and no new API calls. It reports P1 recall (with counts, and before the reviewer), P1 precision, P1 on board and board load under both routing rules (a) and (b), escalation share, how often the safety net fired, Claude reviewer calls with cost, true P1 fixed by the reviewer and categories changed, model split (including how often Claude served), average input and output tokens per call, cached-token counts, and estimated cost per 1,000 messages (from public list prices in `bench/prices.json`, labeled as estimates; Anthropic cache reads and writes priced separately) for thresholds 0.6, 0.7, 0.8 and 0.9. Dev is for prompt work and threshold tuning only.
 
@@ -122,7 +129,7 @@ signalfire/  data.py classify.py pipeline.py group.py server.py
 bench/       run.py dev_eval.py prices.json
 web/         Vite + React + TypeScript + Tailwind
 scripts/     get_data.sh
-results/     benchmark.json replay.jsonl runs/
+results/     benchmark.json config.json replay.jsonl runs/ bench_cache.jsonl (git-ignored)
 data/        (git-ignored)
 SPEC.md README.md DEPLOY.md Makefile .env.example
 ```

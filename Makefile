@@ -22,7 +22,7 @@ data:
 	bash scripts/get_data.sh
 
 bench:
-	$(PY) bench/run.py --split test --arms A,B,C
+	$(PY) bench/run.py --split test --arms A,B,C,D
 
 serve:
 	$(PY) -m uvicorn signalfire.server:app --reload --port 8000

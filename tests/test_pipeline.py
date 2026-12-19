@@ -144,3 +144,110 @@ def test_reviewer_only_runs_when_urgent_but_not_p1():
     out = asyncio.run(run(classifier, reviewer, "unclear post about camps"))
     assert reviewer.calls == 1
     assert out.review_reasons == ["possibly_urgent"]
+
+
+def test_reviewer_disabled_is_not_an_error():
+    import asyncio
+
+    from signalfire.pipeline import Pipeline
+
+    async def run():
+        classifier = StubClassifier("rescue_volunteering_or_donation_effort", 0.95, False)
+        async with Pipeline(
+            classifier=classifier, reviewer=None, use_reviewer=False
+        ) as pipeline:
+            return await pipeline.process("10", "collection centre, call 9847556550")
+
+    out = asyncio.run(run())
+    assert out.model_error is None
+    assert out.review is None
+    assert out.route == "store"
+
+
+class FailingClassifier(StubClassifier):
+    def __init__(self, *args, fail_on=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fail_on = fail_on  # subset of {"first", "second"}
+        self.calls = []
+
+    async def classify(self, text, *, effort="low", previous=None, arm="A"):
+        stage = "second" if previous is not None else "first"
+        self.calls.append(stage)
+        if stage in self.fail_on:
+            from signalfire.classify import ClassificationError
+
+            raise ClassificationError("HTTP 500 after retries")
+        return await super().classify(text, effort=effort, previous=previous, arm=arm)
+
+
+class FailingReviewer(StubReviewer):
+    async def classify(self, text, *, arm="A"):
+        self.calls += 1
+        raise RuntimeError("anthropic timeout")
+
+
+def test_failsafe_first_pass_error_routes_to_board():
+    import asyncio
+
+    from signalfire.pipeline import NEEDS_HUMAN_CHECK_LANE, Pipeline
+
+    async def run():
+        classifier = FailingClassifier(
+            "rescue_volunteering_or_donation_effort", 0.95, False, fail_on=("first",)
+        )
+        reviewer = StubReviewer("requests_or_urgent_needs")
+        async with Pipeline(classifier=classifier, reviewer=reviewer) as pipeline:
+            out = await pipeline.process("7", "camp needs food, call 9847556550")
+        return out, reviewer
+
+    out, reviewer = asyncio.run(run())
+    assert out.route == "board"
+    assert out.lane == NEEDS_HUMAN_CHECK_LANE
+    assert out.model_error and "first pass failed" in out.model_error
+    assert out.final.reason == "model error"
+    assert out.second_record is None  # no second call after a first-pass failure
+    assert reviewer.calls == 0
+
+
+def test_failsafe_second_pass_error_routes_to_board():
+    import asyncio
+
+    from signalfire.pipeline import NEEDS_HUMAN_CHECK_LANE, Pipeline
+
+    async def run():
+        # low confidence -> escalated -> second pass fails
+        classifier = FailingClassifier(
+            "rescue_volunteering_or_donation_effort", 0.5, False, fail_on=("second",)
+        )
+        reviewer = StubReviewer("requests_or_urgent_needs")
+        async with Pipeline(classifier=classifier, reviewer=reviewer) as pipeline:
+            return await pipeline.process("8", "unclear relief post")
+
+    out = asyncio.run(run())
+    assert out.escalated
+    assert out.route == "board"
+    assert out.lane == NEEDS_HUMAN_CHECK_LANE
+    assert out.model_error and "second pass failed" in out.model_error
+    assert out.final.reason == "model error"
+    assert out.final.category == "rescue_volunteering_or_donation_effort"  # kept result
+
+
+def test_failsafe_reviewer_error_routes_to_board():
+    import asyncio
+
+    from signalfire.pipeline import NEEDS_HUMAN_CHECK_LANE, Pipeline
+
+    async def run():
+        classifier = StubClassifier("rescue_volunteering_or_donation_effort", 0.95, False)
+        reviewer = FailingReviewer("requests_or_urgent_needs")
+        async with Pipeline(classifier=classifier, reviewer=reviewer) as pipeline:
+            out = await pipeline.process("9", "collection centre, call 9847556550")
+        return out, reviewer
+
+    out, reviewer = asyncio.run(run())
+    assert reviewer.calls == 1
+    assert out.route == "board"
+    assert out.lane == NEEDS_HUMAN_CHECK_LANE
+    assert out.model_error and "claude reviewer failed" in out.model_error
+    assert out.final.reason == "model error"
+    assert out.final.category == "rescue_volunteering_or_donation_effort"

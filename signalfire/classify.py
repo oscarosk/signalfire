@@ -389,8 +389,11 @@ class FireworksClassifier:
             content = "".join(
                 block.get("text", "") for block in content if isinstance(block, dict)
             )
+        model = body.get("model", "")
+        if model.startswith("accounts/fireworks/models/"):
+            model = model.split("/")[-1]  # keep bookkeeping names short
         return RawResponse(
-            model=body.get("model", ""),
+            model=model,
             content=content,
             latency_ms=latency_ms,
             input_tokens=max(prompt_tokens - cached, 0),
@@ -450,6 +453,10 @@ class ClaudeReviewer:
 
     MODEL = "claude-sonnet-5-5"
     EFFORT = "review"
+    # Always the real Anthropic API: an ambient ANTHROPIC_BASE_URL (for example
+    # a Fireworks Anthropic-compatible proxy) would otherwise silently redirect
+    # these calls away from the Messages API this class targets.
+    BASE_URL = "https://api.anthropic.com"
 
     def __init__(
         self,
@@ -459,6 +466,7 @@ class ClaudeReviewer:
         max_concurrency: int = 4,
         max_tokens: int = 2048,
         timeout: float = 120.0,
+        base_url: str = BASE_URL,
         client: Any | None = None,
     ) -> None:
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
@@ -467,7 +475,9 @@ class ClaudeReviewer:
         self.model = model
         self.max_tokens = max_tokens
         self._semaphore = asyncio.Semaphore(max_concurrency)
-        self._client = client or anthropic.AsyncAnthropic(api_key=self.api_key, timeout=timeout)
+        self._client = client or anthropic.AsyncAnthropic(
+            api_key=self.api_key, timeout=timeout, base_url=base_url
+        )
 
     async def __aenter__(self) -> "ClaudeReviewer":
         return self
