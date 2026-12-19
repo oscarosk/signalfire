@@ -1,0 +1,175 @@
+import type { Summary } from "../types";
+import { fmtMs, fmtUsd } from "../format";
+
+interface Props {
+  open: boolean;
+  summary: Summary | null;
+  onClose: () => void;
+}
+
+function pct(x: number, digits = 3): string {
+  return x.toFixed(digits);
+}
+
+export default function ReportDrawer({ open, summary, onClose }: Props) {
+  if (!open) return null;
+  const bench = summary?.benchmark ?? null;
+  if (!bench) {
+    return (
+      <div className="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+        <div className="absolute inset-0 bg-stone-900/20" />
+        <aside
+          data-panel="report"
+          className="relative z-10 h-full w-[560px] overflow-y-auto border-l border-stone-200 bg-white p-6 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="text-[14px] text-stone-600">Loading benchmark results…</p>
+        </aside>
+      </div>
+    );
+  }
+  const a = bench.arms.A;
+  const d = bench.arms.D;
+  const sub = bench.comparisons.same_subset_600_seed42.arms;
+  const rt = bench.comparisons.realtime_claude_50_seed7;
+  const labels: Record<string, string> = {
+    A: "SignalFire (full pipeline)",
+    B: "Claude Sonnet 5.5 only (batch)",
+    C: "DeepSeek alone (one pass)",
+    D: "SignalFire without reviewer",
+  };
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
+      <div className="absolute inset-0 bg-stone-900/20" />
+      <aside
+        data-panel="report"
+        className="relative z-10 flex h-full w-[600px] flex-col overflow-y-auto border-l border-stone-200 bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 flex items-center justify-between border-b border-stone-200 bg-white px-5 py-3">
+          <h2 className="text-[15px] font-semibold text-stone-900">Report card</h2>
+          <button
+            onClick={onClose}
+            className="rounded border border-stone-300 px-2 py-0.5 text-[13px] text-stone-600 hover:bg-stone-100"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="space-y-5 px-5 py-4 text-[14px] text-stone-800">
+          <p className="text-[12px] leading-snug text-stone-500">
+            Measured on the HumAID Kerala 2018 test split; costs estimated from Fireworks and Anthropic public list
+            prices.
+          </p>
+
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">
+              Full-test headline — arm A, {bench.n.toLocaleString()} posts ({bench.p1_true} true P1)
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-lg border border-stone-200 bg-stone-50 p-2.5">
+                <div className="text-[12px] text-stone-500">P1 recall</div>
+                <div className="text-[20px] font-semibold text-stone-900">{pct(a.p1_recall)}</div>
+                <div className="text-[12px] text-stone-500">
+                  {a.tp}/{a.p1_true}
+                </div>
+              </div>
+              <div className="rounded-lg border border-stone-200 bg-stone-50 p-2.5">
+                <div className="text-[12px] text-stone-500">P1 on board</div>
+                <div className="text-[20px] font-semibold text-stone-900">{pct(a.p1_on_board_recall)}</div>
+                <div className="text-[12px] text-stone-500">
+                  {a.p1_on_board}/{a.p1_true}
+                </div>
+              </div>
+              <div className="rounded-lg border border-stone-200 bg-stone-50 p-2.5">
+                <div className="text-[12px] text-stone-500">Board load</div>
+                <div className="text-[20px] font-semibold text-stone-900">{pct(a.board_load)}</div>
+                <div className="text-[12px] text-stone-500">
+                  {a.board.toLocaleString()}/{a.n.toLocaleString()} posts
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-[13px] text-stone-600">
+              P1 precision {pct(a.p1_precision)} · est. {fmtUsd(a.est_cost_per_1k_usd)} per 1,000 posts · median{" "}
+              {fmtMs(a.time_to_flag_ms_median)}, p95 {fmtMs(a.time_to_flag_ms_p95)} to flag
+              {a.reviewer
+                ? ` · Claude reviewer: ${a.reviewer.calls} calls, ${fmtUsd(a.reviewer.cost_usd)}, fixed ${a.reviewer.p1_fixed} P1`
+                : ""}
+              . Without the reviewer (arm D): recall {pct(d.p1_recall)} ({d.tp}/{d.p1_true}), on board{" "}
+              {d.p1_on_board}/{d.p1_true}, {fmtUsd(d.est_cost_per_1k_usd)} per 1,000.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">
+              Same-subset comparison — the same 600 posts (seed 42, {sub.A.p1_true} true P1)
+            </h3>
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-[12px] text-stone-500">
+                <tr className="border-b border-stone-200">
+                  <th className="py-1.5 pr-2 font-medium">Arm</th>
+                  <th className="py-1.5 pr-2 font-medium">P1 recall</th>
+                  <th className="py-1.5 pr-2 font-medium">P1 on board</th>
+                  <th className="py-1.5 pr-2 font-medium">Board load</th>
+                  <th className="py-1.5 pr-2 font-medium">P1 prec.</th>
+                  <th className="py-1.5 pr-2 font-medium">Est. $/1k</th>
+                  <th className="py-1.5 font-medium">p50</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(["A", "B", "C", "D"] as const).map((k) => {
+                  const m = sub[k];
+                  return (
+                    <tr
+                      key={k}
+                      className={[
+                        "border-b border-stone-100",
+                        k === "A" ? "bg-stone-50 font-medium" : "",
+                      ].join(" ")}
+                    >
+                      <td className="py-1.5 pr-2">
+                        <span className="mr-1.5 text-stone-400">{k}</span>
+                        {labels[k]}
+                      </td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">
+                        {pct(m.p1_recall)} ({m.tp}/{m.p1_true})
+                      </td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">
+                        {pct(m.p1_on_board_recall)} ({m.p1_on_board}/{m.p1_true})
+                      </td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">{pct(m.board_load)}</td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">{pct(m.p1_precision)}</td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">{fmtUsd(m.est_cost_per_1k_usd)}</td>
+                      <td className="py-1.5 whitespace-nowrap">{fmtMs(m.time_to_flag_ms_median)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="mt-2 text-[12px] leading-snug text-stone-500">
+              Claude-only arm B ran on this 600-post sample through the Message Batches API with prompt caching; its
+              latency is batch turnaround (156 s), not per-post latency. Real-time Claude Sonnet 5.5 on 50 of the same
+              posts (Messages API, prompt caching, seed 7): median {fmtMs(rt.latency_ms_median)}, p95{" "}
+              {fmtMs(rt.latency_ms_p95)}, est. {fmtUsd(rt.est_cost_per_1k_usd)} per 1,000 at standard list prices.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">Notes</h3>
+            <ul className="list-disc space-y-1 pl-5 text-[12px] leading-snug text-stone-600">
+              <li>
+                Locked configuration: prompt cat-v2, threshold 0.6, routing rule (a) (board if final P1, excluded
+                category, or confidence below threshold), Claude reviewer on.
+              </li>
+              <li>Costs are estimates from public list prices, including published cached-input rates.</li>
+              <li>
+                {bench.comparisons.arm_a_missed_board_p1.count} true P1 posts did not reach the board in arm A; they
+                are grouped by likely cause in results/summary.md.
+              </li>
+            </ul>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}

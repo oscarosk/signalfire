@@ -32,3 +32,4 @@ results/bench_cache.jsonl
 results/runs/*
 !results/runs/.gitkeep
 results/bench.log
+results/replay.jsonl

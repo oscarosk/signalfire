@@ -140,6 +140,7 @@ class PipelineOutcome(BaseModel):
     final: TriageResult
     first_record: CallRecord
     second_record: CallRecord | None = None
+    second: TriageResult | None = None
     escalated: bool
     escalate_reasons: list[str]
     safety_net_triggers: list[str]
@@ -291,6 +292,7 @@ class Pipeline:
                 )
             ),
             second_record=second.record if second is not None else None,
+            second=second.result if second is not None else None,
             escalated=escalated,
             escalate_reasons=reasons,
             safety_net_triggers=triggers,
