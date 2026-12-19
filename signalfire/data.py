@@ -2,7 +2,7 @@
 
 Run directly to print split sizes, label counts and sample rows per lane:
 
-    python data.py
+    python -m signalfire.data
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 EVENT = "kerala_floods_2018"
 SPLITS = ("train", "dev", "test")
 

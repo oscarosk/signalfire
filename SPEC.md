@@ -36,7 +36,7 @@ Dev split: prompt work and threshold tuning only. Test split: reported benchmark
 
 ## Pipeline (per message)
 
-1. **Clean** (plain code): normalise whitespace, strip URLs and `@handles`, drop exact duplicates and retweets, flag near-duplicates for grouping, detect language.
+1. **Clean** (plain code): unescape HTML entities (e.g. `&amp;`, `&gt;`), normalise whitespace, strip URLs and `@handles`, drop exact duplicates and retweets, flag near-duplicates for grouping, detect language.
 2. **First pass**: model `auto`, low effort. Returns the schema below.
 3. **Escalate** if any of: `confidence < THRESHOLD` (default 0.8, tuned on dev), `priority == "P1"`, `possibly_urgent == true` while priority is not P1. Second call: model `auto`, high effort, same schema, the first-pass answer included for context.
 4. **Route**: final P1, or still `confidence < THRESHOLD` after escalation, goes to the board. Everything else is stored and searchable.
