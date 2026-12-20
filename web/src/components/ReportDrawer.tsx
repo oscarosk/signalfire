@@ -303,6 +303,16 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
                     {modelRow("deepseek-v4p1-flash-1214 (standard)", "standard")}
                   </tbody>
                 </table>
+                {agg && runs.length > 0 && (
+                  <p data-speed-runs className="mt-2 text-[12px] leading-snug text-stone-500">
+                    {runs
+                      .map(
+                        (r) =>
+                          `seed ${r.seed}: ultra-fast ${fmtMs(r.results.ultrafast.latency_ms_median)} (p95 ${fmtMs(r.results.ultrafast.latency_ms_p95)}) vs standard ${fmtMs(r.results.standard.latency_ms_median)} (p95 ${fmtMs(r.results.standard.latency_ms_p95)})`,
+                      )
+                      .join(" · ")}
+                  </p>
+                )}
                 <p data-speed-note className="mt-2 text-[12px] leading-snug text-stone-500">
                   {agg
                     ? `${agg.runs} runs × ${nPerRun} posts (range shown across runs); `

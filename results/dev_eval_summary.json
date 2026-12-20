@@ -1,0 +1,282 @@
+{
+  "source": "bench/dev_eval.py --split dev (814 messages, HumAID Kerala floods 2018 dev split)",
+  "note": "Metrics only (no post text). The dev split was used for prompt work and threshold tuning only; the Kerala and Cyclone Idai test splits were never used for tuning.",
+  "locked_config": {
+    "prompt_version": "cat-v2",
+    "threshold": 0.6,
+    "routing_rule": "a",
+    "routing_rule_description": "board if final P1, excluded category, or final confidence < threshold",
+    "claude_reviewer": true,
+    "reviewer_model": "claude-sonnet-5-5",
+    "locked": true,
+    "locked_on": "2026-12-20",
+    "tuning_split": "dev",
+    "note": "Locked before running the Kerala test split. The test split is evaluated once with this configuration; no tuning on test."
+  },
+  "thresholds": [
+    {
+      "threshold": 0.6,
+      "n": 814,
+      "p1_true": 97,
+      "tp": 87,
+      "fp": 98,
+      "fn": 10,
+      "p1_recall": 0.8969072164948454,
+      "p1_precision": 0.4702702702702703,
+      "p1_recall_pre_review": 0.8865979381443299,
+      "board_recall": 0.9278350515463918,
+      "board_load": 0.23832923832923833,
+      "rules": {
+        "a": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.23832923832923833,
+          "board": 194,
+          "board_tp": 90
+        },
+        "b": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.35135135135135137,
+          "board": 286,
+          "board_tp": 90
+        }
+      },
+      "escalation_share": 0.35503685503685506,
+      "escalated": 289,
+      "safety_net_fired": 164,
+      "safety_net_share": 0.20147420147420148,
+      "safety_net_on_true_p1": 34,
+      "escalated_true_p1": 90,
+      "calls": 1208,
+      "models": {
+        "deepseek-v4p1-flash-1214-ultrafast": 1096,
+        "claude-sonnet-5-5": 105,
+        "kimi-k3p1-pro-ultrafast": 6,
+        "glm-5p3": 1
+      },
+      "claude_calls": 105,
+      "claude_call_share": 0.0869205298013245,
+      "claude_message_share": 0.128992628992629,
+      "reviewer_calls": 105,
+      "reviewer_share": 0.128992628992629,
+      "reviewer_p1_fixed": 1,
+      "reviewer_changed": 8,
+      "reviewer_cost_usd": 0.21855699999999992,
+      "reviewer_avg_input_tokens": 204.1809523809524,
+      "reviewer_avg_output_tokens": 124.93333333333334,
+      "reviewer_cached_tokens": 444990,
+      "reviewer_cache_write_tokens": 0,
+      "avg_input_tokens_per_call": 3372.2417218543046,
+      "avg_output_tokens_per_call": 238.13990066225165,
+      "avg_input_tokens_by_model": {
+        "deepseek-v4p1-flash-1214-ultrafast": 3268.2673357664235,
+        "claude-sonnet-5-5": 4442.1809523809525,
+        "kimi-k3p1-pro-ultrafast": 3669.6666666666665,
+        "glm-5p3": 3200.0
+      },
+      "cached_tokens": 3690336,
+      "cache_write_tokens": 0,
+      "cache_read_share": 0.9059000389820673,
+      "est_cost_usd": 0.9173267900000002,
+      "est_cost_per_1k_usd": 1.1269370884520886,
+      "unpriced_calls": 0
+    },
+    {
+      "threshold": 0.7,
+      "n": 814,
+      "p1_true": 97,
+      "tp": 87,
+      "fp": 98,
+      "fn": 10,
+      "p1_recall": 0.8969072164948454,
+      "p1_precision": 0.4702702702702703,
+      "p1_recall_pre_review": 0.8865979381443299,
+      "board_recall": 0.9278350515463918,
+      "board_load": 0.2628992628992629,
+      "rules": {
+        "a": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.2628992628992629,
+          "board": 214,
+          "board_tp": 90
+        },
+        "b": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.35626535626535627,
+          "board": 290,
+          "board_tp": 90
+        }
+      },
+      "escalation_share": 0.3894348894348894,
+      "escalated": 317,
+      "safety_net_fired": 164,
+      "safety_net_share": 0.20147420147420148,
+      "safety_net_on_true_p1": 34,
+      "escalated_true_p1": 90,
+      "calls": 1237,
+      "models": {
+        "deepseek-v4p1-flash-1214-ultrafast": 1124,
+        "claude-sonnet-5-5": 106,
+        "kimi-k3p1-pro-ultrafast": 6,
+        "glm-5p3": 1
+      },
+      "claude_calls": 106,
+      "claude_call_share": 0.0856911883589329,
+      "claude_message_share": 0.13022113022113022,
+      "reviewer_calls": 106,
+      "reviewer_share": 0.13022113022113022,
+      "reviewer_p1_fixed": 1,
+      "reviewer_changed": 9,
+      "reviewer_cost_usd": 0.22057679999999988,
+      "reviewer_avg_input_tokens": 204.31132075471697,
+      "reviewer_avg_output_tokens": 124.84905660377359,
+      "reviewer_cached_tokens": 449228,
+      "reviewer_cache_write_tokens": 0,
+      "avg_input_tokens_per_call": 3372.238480194018,
+      "avg_output_tokens_per_call": 240.26273241713824,
+      "avg_input_tokens_by_model": {
+        "deepseek-v4p1-flash-1214-ultrafast": 3269.8896797153025,
+        "claude-sonnet-5-5": 4442.311320754717,
+        "kimi-k3p1-pro-ultrafast": 3669.6666666666665,
+        "glm-5p3": 3200.0
+      },
+      "cached_tokens": 3778002,
+      "cache_write_tokens": 0,
+      "cache_read_share": 0.905678804466255,
+      "est_cost_usd": 0.937811425,
+      "est_cost_per_1k_usd": 1.1521024877149877,
+      "unpriced_calls": 0
+    },
+    {
+      "threshold": 0.8,
+      "n": 814,
+      "p1_true": 97,
+      "tp": 87,
+      "fp": 99,
+      "fn": 10,
+      "p1_recall": 0.8969072164948454,
+      "p1_precision": 0.46774193548387094,
+      "p1_recall_pre_review": 0.8865979381443299,
+      "board_recall": 0.9278350515463918,
+      "board_load": 0.3857493857493858,
+      "rules": {
+        "a": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.3857493857493858,
+          "board": 314,
+          "board_tp": 90
+        },
+        "b": {
+          "board_recall": 0.9278350515463918,
+          "board_load": 0.4668304668304668,
+          "board": 380,
+          "board_tp": 90
+        }
+      },
+      "escalation_share": 0.5540540540540541,
+      "escalated": 451,
+      "safety_net_fired": 164,
+      "safety_net_share": 0.20147420147420148,
+      "safety_net_on_true_p1": 34,
+      "escalated_true_p1": 91,
+      "calls": 1371,
+      "models": {
+        "deepseek-v4p1-flash-1214-ultrafast": 1258,
+        "claude-sonnet-5-5": 106,
+        "kimi-k3p1-pro-ultrafast": 6,
+        "glm-5p3": 1
+      },
+      "claude_calls": 106,
+      "claude_call_share": 0.07731582786287382,
+      "claude_message_share": 0.13022113022113022,
+      "reviewer_calls": 106,
+      "reviewer_share": 0.13022113022113022,
+      "reviewer_p1_fixed": 1,
+      "reviewer_changed": 9,
+      "reviewer_cost_usd": 0.22057679999999988,
+      "reviewer_avg_input_tokens": 204.31132075471697,
+      "reviewer_avg_output_tokens": 124.84905660377359,
+      "reviewer_cached_tokens": 449228,
+      "reviewer_cache_write_tokens": 0,
+      "avg_input_tokens_per_call": 3368.162654996353,
+      "avg_output_tokens_per_call": 245.35010940919037,
+      "avg_input_tokens_by_model": {
+        "deepseek-v4p1-flash-1214-ultrafast": 3276.349761526232,
+        "claude-sonnet-5-5": 4442.311320754717,
+        "kimi-k3p1-pro-ultrafast": 3669.6666666666665,
+        "glm-5p3": 3200.0
+      },
+      "cached_tokens": 4177192,
+      "cache_write_tokens": 0,
+      "cache_read_share": 0.9045944660073703,
+      "est_cost_usd": 1.0172236000000001,
+      "est_cost_per_1k_usd": 1.2496604422604423,
+      "unpriced_calls": 0
+    },
+    {
+      "threshold": 0.9,
+      "n": 814,
+      "p1_true": 97,
+      "tp": 87,
+      "fp": 100,
+      "fn": 10,
+      "p1_recall": 0.8969072164948454,
+      "p1_precision": 0.46524064171123,
+      "p1_recall_pre_review": 0.8865979381443299,
+      "board_recall": 0.9587628865979382,
+      "board_load": 0.6621621621621622,
+      "rules": {
+        "a": {
+          "board_recall": 0.9587628865979382,
+          "board_load": 0.6621621621621622,
+          "board": 539,
+          "board_tp": 93
+        },
+        "b": {
+          "board_recall": 0.9587628865979382,
+          "board_load": 0.7125307125307125,
+          "board": 580,
+          "board_tp": 93
+        }
+      },
+      "escalation_share": 0.7764127764127764,
+      "escalated": 632,
+      "safety_net_fired": 164,
+      "safety_net_share": 0.20147420147420148,
+      "safety_net_on_true_p1": 34,
+      "escalated_true_p1": 94,
+      "calls": 1556,
+      "models": {
+        "deepseek-v4p1-flash-1214-ultrafast": 1439,
+        "claude-sonnet-5-5": 110,
+        "kimi-k3p1-pro-ultrafast": 6,
+        "glm-5p3": 1
+      },
+      "claude_calls": 110,
+      "claude_call_share": 0.07069408740359898,
+      "claude_message_share": 0.13513513513513514,
+      "reviewer_calls": 110,
+      "reviewer_share": 0.13513513513513514,
+      "reviewer_p1_fixed": 1,
+      "reviewer_changed": 9,
+      "reviewer_cost_usd": 0.2384799999999999,
+      "reviewer_avg_input_tokens": 204.9181818181818,
+      "reviewer_avg_output_tokens": 133.43636363636364,
+      "reviewer_cached_tokens": 466180,
+      "reviewer_cache_write_tokens": 0,
+      "avg_input_tokens_per_call": 3366.4627249357327,
+      "avg_output_tokens_per_call": 243.70822622107968,
+      "avg_input_tokens_by_model": {
+        "deepseek-v4p1-flash-1214-ultrafast": 3283.0277970813063,
+        "claude-sonnet-5-5": 4442.918181818181,
+        "kimi-k3p1-pro-ultrafast": 3669.6666666666665,
+        "glm-5p3": 3200.0
+      },
+      "cached_tokens": 4730682,
+      "cache_write_tokens": 0,
+      "cache_read_share": 0.9031093792237662,
+      "est_cost_usd": 1.1260214599999994,
+      "est_cost_per_1k_usd": 1.3833187469287462,
+      "unpriced_calls": 0
+    }
+  ]
+}

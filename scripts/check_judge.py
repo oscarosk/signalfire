@@ -59,6 +59,33 @@ def main() -> int:
         )
         check("pytest", last or f"exit {proc.returncode}", proc.returncode == 0)
 
+    # Recompute every Kerala headline number from replay_public + HumAID labels
+    data_path = ROOT / "data" / "kerala_floods_2018" / "test.json"
+    if data_path.exists():
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "recompute.py")],
+            cwd=ROOT, text=True, capture_output=True,
+        )
+        last_line = next(
+            (line.strip() for line in reversed(proc.stdout.splitlines()) if line.strip()),
+            f"exit {proc.returncode}",
+        )
+        check("recompute.py vs benchmark.json", last_line, proc.returncode == 0)
+    else:
+        check(
+            "recompute.py vs benchmark.json",
+            "skipped: run python scripts/get_data.py first",
+            True,
+        )
+
+    # Dev-split tuning evidence (metrics only)
+    dev_path = RESULTS / "dev_eval_summary.json"
+    dev_ok = False
+    if dev_path.exists():
+        dev = json.loads(dev_path.read_text(encoding="utf-8"))
+        dev_ok = [t["threshold"] for t in dev["thresholds"]] == [0.6, 0.7, 0.8, 0.9]
+    check("Dev-split evaluation summary committed", "4 thresholds (0.6-0.9), metrics only", dev_ok)
+
     # Kerala full test (arm A)
     a = bench["arms"]["A"]
     check(
@@ -109,26 +136,40 @@ def main() -> int:
         f"fixed {reviewer['p1_fixed']} true urgent posts while losing {reviewer['p1_lost']}" in readme,
     )
 
-    # Ultra-fast vs standard speed
-    uf = speed["results"]["ultrafast"]
-    st = speed["results"]["standard"]
-    uf_med = f"{round(uf['latency_ms_median']):,} ms"
-    st_med = f"{round(st['latency_ms_median']):,} ms"
-    uf_p95 = f"{round(uf['latency_ms_p95']):,} ms"
-    st_p95 = f"{round(st['latency_ms_p95']):,} ms"
-    uf_cost = f"${uf['est_cost_per_1k_usd']:.3f}"
-    st_cost = f"${st['est_cost_per_1k_usd']:.3f}"
-    check("Ultra-fast median latency", uf_med, uf_med in readme)
-    check("Standard median latency", st_med, st_med in readme)
-    check("Ultra-fast p95 latency", uf_p95, uf_p95 in readme)
-    check("Standard p95 latency", st_p95, st_p95 in readme)
-    check("Ultra-fast cost / 1k", uf_cost, uf_cost in readme)
-    check("Standard cost / 1k", st_cost, st_cost in readme)
-    ag = speed["agreement"]
-    cat_agree = f"{ag['category_agree']}/{ag['both_ok']}"
-    p1_agree = f"{ag['p1_urgency_agree']}/{ag['both_ok']}"
+    # Ultra-fast vs standard speed: 3 runs, ranges and per-run values
+    agg = speed["summary"]
+    uf, st = agg["ultrafast"], agg["standard"]
+    runs = speed["runs"]
+    med_range = lambda r: f"{round(r[0]):,}–{round(r[1]):,} ms"
+    cost_range = lambda r: f"${r[0]:.3f}–${r[1]:.3f}"
+    check("Ultra-fast median latency range", med_range(uf["median_latency_ms_range"]),
+          med_range(uf["median_latency_ms_range"]) in readme)
+    check("Standard median latency range", med_range(st["median_latency_ms_range"]),
+          med_range(st["median_latency_ms_range"]) in readme)
+    check("Ultra-fast p95 range", med_range(uf["p95_ms_range"]),
+          med_range(uf["p95_ms_range"]) in readme)
+    check("Standard p95 range", med_range(st["p95_ms_range"]),
+          med_range(st["p95_ms_range"]) in readme)
+    check("Ultra-fast cost / 1k range", cost_range(uf["est_cost_per_1k_usd_range"]),
+          cost_range(uf["est_cost_per_1k_usd_range"]) in readme)
+    check("Standard cost / 1k range", cost_range(st["est_cost_per_1k_usd_range"]),
+          cost_range(st["est_cost_per_1k_usd_range"]) in readme)
+    check("Speed runs", f"{agg['runs']} runs x {speed['n_per_run']} posts",
+          f"{agg['runs']} runs × {speed['n_per_run']}" in readme)
+    check("Speed seeds", ",".join(str(x) for x in speed["seeds"]),
+          f"seeds {speed['seeds'][0]}, {speed['seeds'][1]}, {speed['seeds'][2]}" in readme)
+    per_run_medians = " / ".join(f"{round(r['results']['ultrafast']['latency_ms_median']):,}" for r in runs)
+    check("Ultra-fast per-run medians", f"{per_run_medians} ms",
+          f"runs: {per_run_medians} ms" in readme)
+    per_run_std = " / ".join(f"{round(r['results']['standard']['latency_ms_median']):,}" for r in runs)
+    check("Standard per-run medians", f"{per_run_std} ms", f"runs: {per_run_std} ms" in readme)
+    cat_agree = f"{agg['category_agree']}/{agg['both_ok']}"
+    p1_agree = f"{agg['p1_urgency_agree']}/{agg['both_ok']}"
     check("Speed category agreement", cat_agree, cat_agree in readme)
     check("Speed P1 urgency agreement", p1_agree, p1_agree in readme)
+    check("Speed wording matches data (293 of 300, not every post)",
+          "293 of the 300 sampled posts",
+          "293 of the 300 sampled posts" in readme and "every post" not in readme)
 
     # Routing counts
     check("Routing total calls", f"{routing['total_calls']:,}", f"{routing['total_calls']:,}" in readme)
@@ -192,6 +233,15 @@ def main() -> int:
     check("Serverless function exists", "serverless/try.js", (ROOT / "serverless" / "try.js").exists())
     check("Try-a-post privacy note", "Your text is sent to Fireworks for classification and not stored.",
           "Your text is sent to Fireworks for classification and not stored." in (ROOT / "web" / "src" / "try.tsx").read_text(encoding="utf-8"))
+    check("README verification section", "How to verify our claims", "## How to verify our claims" in readme)
+    check("Verification links recompute.py", "scripts/recompute.py", "scripts/recompute.py" in readme)
+    check("Verification links dev summary", "results/dev_eval_summary.json",
+          "results/dev_eval_summary.json" in readme)
+    check("Verification cites lock commit", "313d1e4", "313d1e4" in readme)
+    check("Verification says Idai ran once with locked config", "run once with the locked config",
+          "run once with the locked config" in readme)
+    check("Honest test counts in README", "31 pass, 8 skip on a fresh clone",
+          "31 pytest tests pass and 8 are skipped" in readme)
 
     width = max(len(r[0]) for r in rows)
     print(f"{'Check':<{width}}  {'Expected':<38}  Result")

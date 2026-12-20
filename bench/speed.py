@@ -1,13 +1,14 @@
 """Ultra-fast vs standard: same first-pass prompt and inputs on 100 Kerala test
-posts (fixed seed).
+posts per run, across several fixed seeds.
 
-    python bench/speed.py [--n 100] [--seed 42]
+    python bench/speed.py [--n 100] [--seeds 42,7,123]
 
-Calls the cat-v2 first-pass prompt (low effort, same system prompt and few-shot
-examples, same cleaned post text) with ``deepseek-v4p1-flash-1214-ultrafast``
-and with standard ``deepseek-v4p1-flash-1214``. Reports median and p95 latency,
-answer agreement and estimated cost per 1,000 messages (public list prices,
-bench/prices.json). Writes results/speed.json.
+For each seed, samples 100 Kerala test posts and calls the cat-v2 first-pass
+prompt (low effort, same system prompt and few-shot examples, same cleaned
+post text) with ``deepseek-v4p1-flash-1214-ultrafast`` and with standard
+``deepseek-v4p1-flash-1214``. Reports median and p95 latency, answer agreement
+and estimated cost per 1,000 messages (public list prices, bench/prices.json)
+for every run and the range across runs. Writes results/speed.json.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ MODELS = {
     "ultrafast": "deepseek-v4p1-flash-1214-ultrafast",
     "standard": "deepseek-v4p1-flash-1214",
 }
+P1 = {"requests_or_urgent_needs", "missing_or_found_people", "injured_or_dead_people"}
 
 
 async def measure(
@@ -124,96 +126,136 @@ def summarize(rows: list[dict[str, Any]], prices: dict[str, dict[str, float]]) -
     }
 
 
-async def async_main(args: argparse.Namespace) -> None:
-    messages = [m for m in load_split("test") if m.priority is not None]
-    chosen = random.Random(args.seed).sample(messages, args.n)
-    chosen.sort(key=lambda m: int(m.tweet_id))
-    texts = [(m.tweet_id, clean(m.text)) for m in chosen]
-    print(f"{len(texts)} Kerala test posts (seed {args.seed})")
-
-    prices = load_prices()
-    rows: dict[str, list[dict[str, Any]]] = {}
-    for label in ("ultrafast", "standard"):
-        model = MODELS[label]
-        print(f"calling {model} ...")
-        rows[label] = await measure(model, texts, args.concurrency)
-        s = summarize(rows[label], prices)
-        print(
-            f"  {label}: median {s['latency_ms_median']:.0f} ms, p95 {s['latency_ms_p95']:.0f} ms, "
-            f"errors {s['errors']}, est ${s['est_cost_per_1k_usd']:.3f}/1k"
-        )
-
+def agreement(rows: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     by_id = {label: {r["id"]: r for r in rs} for label, rs in rows.items()}
-    shared = [i for i in by_id["ultrafast"] if i in by_id["standard"]]
     both_ok = [
-        i for i in shared
-        if by_id["ultrafast"][i]["error"] is None and by_id["standard"][i]["error"] is None
+        i for i in by_id["ultrafast"]
+        if i in by_id["standard"]
+        and by_id["ultrafast"][i]["error"] is None
+        and by_id["standard"][i]["error"] is None
     ]
     category_agree = sum(
         1 for i in both_ok
         if by_id["ultrafast"][i]["category"] == by_id["standard"][i]["category"]
     )
-    p1 = {"requests_or_urgent_needs", "missing_or_found_people", "injured_or_dead_people"}
     p1_agree = sum(
         1 for i in both_ok
-        if (by_id["ultrafast"][i]["category"] in p1) == (by_id["standard"][i]["category"] in p1)
+        if (by_id["ultrafast"][i]["category"] in P1) == (by_id["standard"][i]["category"] in P1)
     )
     urgent_flag_agree = sum(
         1 for i in both_ok
         if by_id["ultrafast"][i]["possibly_urgent"] == by_id["standard"][i]["possibly_urgent"]
     )
+    return {
+        "both_ok": len(both_ok),
+        "category_agree": category_agree,
+        "category_agree_share": category_agree / len(both_ok) if both_ok else None,
+        "p1_urgency_agree": p1_agree,
+        "p1_urgency_agree_share": p1_agree / len(both_ok) if both_ok else None,
+        "possibly_urgent_agree": urgent_flag_agree,
+        "possibly_urgent_agree_share": urgent_flag_agree / len(both_ok) if both_ok else None,
+    }
 
+
+def aggregate(model_results: list[dict[str, Any]]) -> dict[str, Any]:
+    medians = [r["latency_ms_median"] for r in model_results]
+    p95s = [r["latency_ms_p95"] for r in model_results]
+    costs = [r["est_cost_per_1k_usd"] for r in model_results]
+    return {
+        "median_latency_ms_runs": medians,
+        "median_latency_ms_range": [min(medians), max(medians)],
+        "median_latency_ms_median": statistics.median(medians),
+        "p95_ms_runs": p95s,
+        "p95_ms_range": [min(p95s), max(p95s)],
+        "est_cost_per_1k_usd_runs": costs,
+        "est_cost_per_1k_usd_range": [min(costs), max(costs)],
+        "errors_total": sum(r["errors"] for r in model_results),
+    }
+
+
+async def async_main(args: argparse.Namespace) -> None:
+    messages = [m for m in load_split("test") if m.priority is not None]
+    prices = load_prices()
+    runs_out: list[dict[str, Any]] = []
+    total_agree = {"both_ok": 0, "category_agree": 0, "p1_urgency_agree": 0, "possibly_urgent_agree": 0}
+
+    for seed in args.seeds:
+        chosen = random.Random(seed).sample(messages, args.n)
+        chosen.sort(key=lambda m: int(m.tweet_id))
+        texts = [(m.tweet_id, clean(m.text)) for m in chosen]
+        print(f"\n=== run seed {seed}: {len(texts)} Kerala test posts ===")
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for label in ("ultrafast", "standard"):
+            model = MODELS[label]
+            print(f"calling {model} ...")
+            rows[label] = await measure(model, texts, args.concurrency)
+            s = summarize(rows[label], prices)
+            print(
+                f"  {label}: median {s['latency_ms_median']:.0f} ms, p95 {s['latency_ms_p95']:.0f} ms, "
+                f"errors {s['errors']}, est ${s['est_cost_per_1k_usd']:.3f}/1k"
+            )
+        run_agreement = agreement(rows)
+        for key in total_agree:
+            total_agree[key] += run_agreement[key]
+        runs_out.append({
+            "seed": seed,
+            "n": len(texts),
+            "results": {label: summarize(rs, prices) for label, rs in rows.items()},
+            "agreement": run_agreement,
+            "per_message": {
+                label: [
+                    {k: r[k] for k in ("id", "served_model", "category", "confidence",
+                                       "possibly_urgent", "latency_ms", "input_tokens",
+                                       "cached_tokens", "output_tokens", "error")}
+                    for r in rs
+                ]
+                for label, rs in rows.items()
+            },
+        })
+        print(f"  agreement: same category {run_agreement['category_agree']}/{run_agreement['both_ok']}, "
+              f"same P1 urgency {run_agreement['p1_urgency_agree']}/{run_agreement['both_ok']}")
+
+    summary = {
+        "runs": len(runs_out),
+        "seeds": args.seeds,
+        "total_samples": sum(r["n"] for r in runs_out),
+        "ultrafast": aggregate([r["results"]["ultrafast"] for r in runs_out]),
+        "standard": aggregate([r["results"]["standard"] for r in runs_out]),
+        **total_agree,
+    }
     out = {
         "split": "test",
         "event": "kerala_floods_2018",
-        "n": len(texts),
-        "seed": args.seed,
+        "n_per_run": args.n,
+        "seeds": args.seeds,
         "concurrency": args.concurrency,
         "prompt_version": "cat-v2",
         "effort": "low",
         "inputs": "identical cleaned first-pass inputs (system prompt + fixed few-shot prefix + post)",
         "models": MODELS,
-        "results": {label: summarize(rs, prices) for label, rs in rows.items()},
-        "agreement": {
-            "both_ok": len(both_ok),
-            "category_agree": category_agree,
-            "category_agree_share": category_agree / len(both_ok) if both_ok else None,
-            "p1_urgency_agree": p1_agree,
-            "p1_urgency_agree_share": p1_agree / len(both_ok) if both_ok else None,
-            "possibly_urgent_agree": urgent_flag_agree,
-            "possibly_urgent_agree_share": urgent_flag_agree / len(both_ok) if both_ok else None,
-        },
-        "per_message": {
-            label: [
-                {k: r[k] for k in ("id", "served_model", "category", "confidence", "possibly_urgent",
-                                   "latency_ms", "input_tokens", "cached_tokens", "output_tokens",
-                                   "error")}
-                for r in rs
-            ]
-            for label, rs in rows.items()
-        },
+        "runs": runs_out,
+        "summary": summary,
         "notes": [
             "Cost figures are estimates from public list prices (bench/prices.json).",
+            f"{len(runs_out)} independent runs, {args.n} Kerala test posts per run (seeds {args.seeds}).",
             "Latency is per-call wall time measured by the client at the stated concurrency; "
-            "a warm-up call per model ran before the timed calls and is not counted.",
+            "a warm-up call per model per run ran before the timed calls and is not counted.",
             "Agreement is measured on the parsed category (and P1 urgency) of the two answers "
-            "for the same posts.",
+            "for the same posts, summed across runs.",
         ],
     }
     OUT_PATH.write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(f"\nWrote {OUT_PATH}")
-    print(json.dumps({
-        "results": out["results"],
-        "agreement": out["agreement"],
-    }, indent=2))
+    print(json.dumps(summary, indent=2))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--n", type=int, default=100)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seeds", default="42,7,123")
     parser.add_argument("--concurrency", type=int, default=8)
     args = parser.parse_args()
+    args.seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
     asyncio.run(async_main(args))
 
 

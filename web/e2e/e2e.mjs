@@ -567,6 +567,7 @@ const report = await page.evaluate(async () => {
     idaiNote: panel?.querySelector("[data-idai-note]")?.textContent?.replace(/\s+/g, " ").trim() || "",
     speedText: panel?.querySelector("[data-speed-section]")?.textContent || "",
     speedNote: panel?.querySelector("[data-speed-note]")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    speedRuns: panel?.querySelector("[data-speed-runs]")?.textContent?.replace(/\s+/g, " ").trim() || "",
     sameHeaderWrapped: sameHeaders.filter((th) => th.getBoundingClientRect().height > refHeight + 2).length,
     sameHeaderCount: sameHeaders.length,
     specificStats,
@@ -627,6 +628,14 @@ const speedOk = localSpeed.summary
     report.speedNote.includes(`${localSpeed.summary.p1_urgency_agree}/${localSpeed.summary.both_ok}`)
   : report.speedNote.includes(`${localSpeed.agreement.category_agree}/${localSpeed.agreement.both_ok}`);
 check(speedOk, `report drawer shows speed agreement: "${report.speedNote}"`);
+if (localSpeed.summary) {
+  const seeds = localSpeed.summary.seeds || localSpeed.runs.map((r) => r.seed);
+  check(
+    seeds.every((seed) => report.speedRuns.includes(`seed ${seed}:`)) &&
+      report.speedNote.includes(`${localSpeed.summary.runs} runs × ${localSpeed.n_per_run} posts`),
+    `report drawer shows all ${seeds.length} speed runs and the range: "${report.speedRuns}"`,
+  );
+}
 check(
   report.sameHeaderCount >= 7 && report.sameHeaderWrapped === 0,
   `same-subset table headers do not wrap (${report.sameHeaderWrapped} of ${report.sameHeaderCount} wrapped)`,

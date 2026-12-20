@@ -1,7 +1,7 @@
 # SignalFire
 
 [![CI](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-27%20py%20passed%20%C2%B7%207%20skipped%20%C2%B7%209%20node-brightgreen)
+![tests](https://img.shields.io/badge/tests-31%20py%20passed%20%C2%B7%208%20skipped%20%C2%B7%209%20node-brightgreen)
 
 **Triage for a live stream of disaster messages:** fast open models read everything, urgent or uncertain posts get a second opinion and a Claude review, and a human confirms every card.
 
@@ -42,7 +42,7 @@ Open <http://127.0.0.1:8000>. `scripts/get_data.py` downloads the public HumAID 
 | Criterion | Weight | Where to look |
 |---|---|---|
 | **User value** | 40% | Relief coordinators and helpline teams get a ranked, human-checked board from a firehose of posts: **164/189** true urgent posts on the board while a human reads only **22.3%** of the feed, median **1.3 s** to flag, est. **$1.14 per 1,000 posts** ([results/summary.md](results/summary.md)). Recall first: the safety net, routing rule and fail-safe are plain code, so a model failure never silently drops a post: it goes to the Needs human check lane ([tests/test_pipeline.py](tests/test_pipeline.py)). On the same 600 posts, SignalFire put as many urgent posts on the board as Claude alone (67/75) with fewer posts to read (23.3% vs 26.7%) at about half the cost ($1.10 vs $2.09 per 1,000). Generalizes untouched to Cyclone Idai 2019: **106/118** urgent on board at **28.2%** read ([results/generalization.json](results/generalization.json)). |
-| **Technical execution** | 30% | Locked two-pass pipeline on Nexus Auto + Claude reviewer ([signalfire/pipeline.py](signalfire/pipeline.py), [signalfire/classify.py](signalfire/classify.py)); prompt-cached prefix; full per-call accounting; measured speed comparison of Ultra-fast vs standard DeepSeek ([results/speed.json](results/speed.json)); Auto serving-model counts ([results/routing.json](results/routing.json)); 34 pytest tests and 9 serverless-function tests with green CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)); on a fresh clone or in CI 27 pytest tests pass and 7 are skipped — the 7 need the HumAID data and rebuilt replay (`scripts/get_data.py` then `scripts/demo.py`), after which all 34 pass; reproducible benchmark scripts ([bench/](bench/)). |
+| **Technical execution** | 30% | Locked two-pass pipeline on Nexus Auto + Claude reviewer ([signalfire/pipeline.py](signalfire/pipeline.py), [signalfire/classify.py](signalfire/classify.py)); prompt-cached prefix; full per-call accounting; measured speed comparison of Ultra-fast vs standard DeepSeek ([results/speed.json](results/speed.json)); Auto serving-model counts ([results/routing.json](results/routing.json)); 39 pytest tests and 9 serverless-function tests with green CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)); on a fresh clone or in CI 31 pytest tests pass and 8 are skipped — the 8 need the HumAID data and rebuilt replay (`scripts/get_data.py` then `scripts/demo.py`), after which all 39 pass; reproducible benchmark scripts ([bench/](bench/)). |
 | **Presentation** | 25% | Keyless static board at <https://signalfire-triage.vercel.app>: replay of the real run, urgency-based human-label chips, specific-first lanes, routing-path detail panel, report card, 1280×720 layout checked by a headless end-to-end test ([web/e2e/e2e.mjs](web/e2e/e2e.mjs)). |
 | **Documentation** | 5% | This README, the five-minute [JUDGE.md](JUDGE.md) path, [SPEC.md](SPEC.md), [results/summary.md](results/summary.md), and `python scripts/check_judge.py`, which runs pytest and checks every headline number in this README against `results/`. |
 
@@ -82,14 +82,14 @@ Same locked pipeline and prompt, no tuning, no new examples:
 
 All tuning used the Kerala **dev** split only; both test splits (Kerala and Idai) were never used for any prompt, threshold or routing choice.
 
-### Fireworks Ultra-fast — speed and cost (100 Kerala test posts, seed 42, same prompt)
+### Fireworks Ultra-fast — speed and cost (3 runs × 100 Kerala test posts, seeds 42, 7, 123, same prompt)
 
-| model | median latency | p95 latency | category agreement | same P1 urgency | est. $/1k |
-|---|---|---|---|---|---|
-| `deepseek-v4p1-flash-1214-ultrafast` | **781 ms** | **1,326 ms** | 95/100 | **100/100** | **$0.435** |
-| `deepseek-v4p1-flash-1214` (standard) | **1,539 ms** | **2,482 ms** | — | — | **$0.176** |
+| model | median latency, 3 runs (range) | p95, 3 runs (range) | est. $/1k, 3 runs (range) |
+|---|---|---|---|
+| `deepseek-v4p1-flash-1214-ultrafast` | **763–806 ms** (runs: 806 / 763 / 779 ms) | **1,160–1,302 ms** (runs: 1,160 / 1,302 / 1,283 ms) | **$0.444–$0.467** (runs: $0.467 / $0.444 / $0.460) |
+| `deepseek-v4p1-flash-1214` (standard) | **1,622–1,704 ms** (runs: 1,622 / 1,704 / 1,650 ms) | **2,391–3,111 ms** (runs: 2,391 / 2,757 / 3,111 ms) | **$0.151–$0.198** (runs: $0.151 / $0.178 / $0.198) |
 
-Ultra-fast is ~2× faster for ~2.5× the price, with the same urgency call on every post.
+Agreement across the 300 sampled posts: same category **279/300**, same P1 urgency **293/300** (`possibly_urgent` 294/300); 0 errors in every run. Ultra-fast is ~2× faster (medians 763–806 ms vs 1,622–1,704 ms) for ~2.5–3× the price, with the same P1 urgency call on 293 of the 300 sampled posts.
 
 ### Models Nexus Auto chose (arm A, Kerala test, 2,301 calls)
 
@@ -155,6 +155,16 @@ See [JUDGE.md](JUDGE.md): open <https://signalfire-triage.vercel.app> → **Star
 Posts come from **HumAID** — Alam, F., Ofli, F., and Imran, M. (2021), *HumAID: Human-Annotated Disaster Incidents Data from Twitter*, ICWSM 2021 — <https://crisisnlp.qcri.org/humaid_dataset>, **CC BY-NC-SA 4.0**. This is a non-commercial research demo; dataset files are downloaded locally (`scripts/get_data.sh`), git-ignored and **not redistributed in this repository**. The static demo replays recorded outputs from those posts with attribution on the page.
 
 Code licence: MIT. **AI disclosure:** built with Claude Code through Fireworks Nexus.
+
+## How to verify our claims
+
+Everything here can be checked without API keys:
+
+1. **Recompute the Kerala headline numbers.** Run `python scripts/get_data.py` (public HumAID download, no key), then `python scripts/recompute.py`. It joins the committed `results/replay_public.jsonl` (every replay field except post text) with the HumAID test labels and recomputes every arm A number in `results/benchmark.json` — recall, precision, board load, latency, calls, serving models, tokens, cost estimate, Claude reviewer calls/fixed/lost, specific-P1 counts and missed urgent posts — printing a match/mismatch table (36/36 match). `python scripts/check_judge.py` runs this plus pytest and the README number checks.
+2. **Dev-split tuning evidence.** `results/dev_eval_summary.json` holds the dev-split evaluation metrics (thresholds 0.6, 0.7, 0.8 and 0.9, both routing rules, escalation/safety-net shares, reviewer effects, tokens and costs; metrics only, no post text) from `bench/dev_eval.py --split dev` on the 814 dev messages. The dev split was used for prompt work and threshold choice only.
+3. **Lock timeline from git history.** Commits `387d721` (2026-12-19 20:40 +0530) and `5283679` (2026-12-19 21:05 +0530) added the cached dev evaluation and prompt cat-v2. Commit `313d1e4` (2026-12-20 00:59:49 +0530) added `results/config.json` (prompt cat-v2, threshold 0.6, rule (a), reviewer on; "Locked before running the Kerala test split") together with the first `results/benchmark.json` (arms A–D) in the same commit, so git cannot order those two files within it; `git log -- results/config.json` shows only `313d1e4` — the locked config file was never edited afterwards (later commits only re-priced cached tokens in `2202c97`, added derived comparisons in `a7987fe`, and changed the board).
+4. **Cyclone Idai was run once with the locked config.** `results/generalization.json` was produced by `bench/generalize.py --event cyclone_idai_2019` with that same locked configuration (committed in `ecca89d`, 2026-12-21 03:52 +0530) and the test split was never used for tuning.
+5. **Speed.** `results/speed.json` holds three independent runs (seeds 42, 7, 123) with per-run values and ranges; `python bench/speed.py` reruns it (needs API keys).
 
 ## Use it in a real operation
 
