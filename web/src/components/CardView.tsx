@@ -23,7 +23,7 @@ type LabelAgreement = "urgent_agree" | "category_mismatch" | "missed_urgent" | "
 // Agreement is judged on urgency (P1 vs not P1), not on the exact category:
 // - teal "urgent ✓" when both the human label and the pipeline are P1 and the
 //   categories match;
-// - amber only when the human label is not urgent;
+// - outlined grey when the human label is not urgent (amber is the urgent colour);
 // - neutral grey when the human says urgent but the pipeline disagrees
 //   (a different P1 category, or a non-P1 answer).
 function labelAgreement(card: CardEvent): LabelAgreement | null {
@@ -63,7 +63,7 @@ export default function CardView({ card, decision, showLabel, onDecide, onOpen }
     agreement === "urgent_agree"
       ? "border-teal-200 bg-teal-50 text-teal-800"
       : agreement === "not_urgent"
-        ? "border-amber-300 bg-amber-50 text-amber-900"
+        ? "border-stone-400 bg-white text-stone-700"
         : "border-stone-300 bg-stone-100 text-stone-700";
   return (
     <article

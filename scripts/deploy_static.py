@@ -30,6 +30,7 @@ from scripts.demo import find_node  # noqa: E402
 WEB = ROOT / "web"
 STATIC_DIST = WEB / "static-dist"
 PROJECT_NAME = "signalfire-demo"
+PUBLIC_URL = "https://signalfire-triage.vercel.app"
 
 
 def find_vercel(node_dir: Path) -> list[str] | None:
@@ -118,8 +119,9 @@ def main() -> None:
         sys.stderr.write(result.stderr)
         raise SystemExit("deployed, but could not read the deployment URL")
     print(f"Deployed: {url}")
+    print(f"Short public alias: {PUBLIC_URL} (project domain, follows production deployments)")
     print("Run the e2e test against it with:")
-    print(f'  cd web && DEMO_URL="{url}" npm run e2e')
+    print(f'  cd web && DEMO_URL="{PUBLIC_URL}" npm run e2e')
 
 
 if __name__ == "__main__":

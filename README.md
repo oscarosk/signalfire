@@ -3,35 +3,141 @@
 [![CI](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml)
 ![tests](https://img.shields.io/badge/tests-25%20passed-brightgreen)
 
-Triage for a live stream of disaster messages. Fast open models read everything; urgent or uncertain messages get a second opinion; a human confirms every card. Built for the Fireworks Ultra-fast Buildathon (Indie track, Nexus Auto open + closed). See [SPEC.md](SPEC.md) for the full build spec and [results/summary.md](results/summary.md) for the benchmark numbers.
+**Triage for a live stream of disaster messages:** fast open models read everything, urgent or uncertain posts get a second opinion and a Claude review, and a human confirms every card.
+
+**Live demo (no keys, no server):** <https://signalfire-triage.vercel.app> — press **Start replay**, toggle **Human labels**, open the **Report card**.
+
+![SignalFire board replay](docs/demo.gif)
+
+*Board replay recorded from the live demo at 1280×720 (Kerala floods 2018 test split, 1,582 posts, arm A).*
+
+## For judges
+
+| Criterion | Weight | Where to look |
+|---|---|---|
+| **User value** | 40% | Relief coordinators and helpline teams get a ranked, human-checked board from a firehose of posts: **164/189** true urgent posts on the board while a human reads only **22.3%** of the feed, median **1.3 s** to flag, est. **$1.14 per 1,000 posts** ([results/summary.md](results/summary.md)). Recall first: the safety net, routing rule and fail-safe are plain code, so an urgent post is never dropped by a model ([tests/test_pipeline.py](tests/test_pipeline.py)). Generalizes untouched to Cyclone Idai 2019: **106/118** urgent on board at **28.2%** read ([results/generalization.json](results/generalization.json)). |
+| **Technical execution** | 30% | Locked two-pass pipeline on Nexus Auto + Claude reviewer ([signalfire/pipeline.py](signalfire/pipeline.py), [signalfire/classify.py](signalfire/classify.py)); prompt-cached prefix; full per-call accounting; measured speed comparison of Ultra-fast vs standard DeepSeek ([results/speed.json](results/speed.json)); Auto serving-model counts ([results/routing.json](results/routing.json)); 25 passing tests and green CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)); reproducible benchmark scripts ([bench/](bench/)). |
+| **Presentation** | 25% | Keyless static board at <https://signalfire-triage.vercel.app>: replay of the real run, urgency-based human-label chips, specific-first lanes, routing-path detail panel, report card, 1280×720 layout checked by a headless end-to-end test ([web/e2e/e2e.mjs](web/e2e/e2e.mjs)). |
+| **Documentation** | 5% | This README, the five-minute [JUDGE.md](JUDGE.md) path, [SPEC.md](SPEC.md), [results/summary.md](results/summary.md), and `python scripts/check_judge.py`, which runs pytest and checks every headline number in this README against `results/`. |
+
+## The problem
+
+On 26 August 2026 a flash flood and debris flow swept down the Bhote Koshi river in Rasuwa district, Nepal; NDRRMA's 6 September update reported 1,341 people recovered dead and 4,996 still missing ([ADRC report](https://www.adrc.asia/publications/disaster_report/pdf/2026/ADRC_FL_NPL_Rasuwa_20260826_EN.pdf)). During a disaster, requests for boats, food, medicine and missing people are buried in a firehose of sympathy, news and noise. We measured on HumAID's **Kerala floods 2018** (and Cyclone Idai 2019) because labelled data exists there and not yet for the 2026 Nepal flood.
+
+**Who it's for:** relief coordinators and helpline teams who need to see urgent requests fast and verify every card before acting.
 
 ## Results
 
-- **Kerala floods 2018 (test, 1,582 posts):** locked pipeline arm A reaches P1 recall **0.857 (162/189)** and P1 on board **0.868 (164/189)** at 0.223 board load, est. **$1.14 per 1,000 posts**; on the 600-post subset shared with Claude-only arm B it matches B on P1 on board (0.893) with higher recall (0.893 vs 0.853).
-- **Generalization — Cyclone Idai 2019 (test, 779 posts):** same locked pipeline and no tuning: arm A P1 recall **0.890 (105/118)**, P1 on board **0.898 (106/118)**, est. **$1.084 per 1,000**; DeepSeek alone (arm C) recall **0.890 (105/118)** at est. **$0.538 per 1,000**. Details in [results/generalization.json](results/generalization.json) and [results/summary.md](results/summary.md).
-- **Ultra-fast vs standard DeepSeek (`results/speed.json`):** on 100 Kerala test posts (seed 42), ultra-fast median **781 ms** / p95 **1326 ms** vs standard **1539 ms** / **2482 ms**; categories agree on 95/100 answers (P1 urgency 100/100); est. **$0.435** vs **$0.176** per 1,000.
-- **Nexus Auto routing (`results/routing.json`):** arm A made 2,301 calls — 1,582 first pass (1,562 DeepSeek ultra-fast, 13 Kimi K3.1 Pro, 6 GLM 5.3, 1 DeepSeek standard), 531 escalation (530 DeepSeek ultra-fast, 1 Kimi), 188 Claude Sonnet 5.5 reviewer calls.
+Cost figures are estimates from public list prices (`bench/prices.json`), including published cached-input rates.
 
-Cost figures are estimates from public list prices (`bench/prices.json`).
+### Kerala floods 2018 — full test split (1,582 posts, 189 true urgent)
 
-## Quick start
+Locked configuration (prompt `cat-v2`, threshold 0.6, routing rule (a), Claude reviewer on), tuned on the Kerala dev split only.
+
+- **164/189** true urgent (P1) posts on the board; **22.3%** of all posts sent to a human (353/1,582); median **1.3 s** to flag (p95 4.1 s); est. **$1.14 per 1,000 posts**.
+- P1 recall **0.857 (162/189)**, P1 precision **0.475**, 0 model errors.
+- The 164 true P1 posts on the board are 46% of the 353 cards; the rest are the cost of recall-first triage (see Limits).
+
+### Same-subset comparison — the same 600 posts (seed 42, 75 true urgent)
+
+| arm | method | P1 recall | P1 on board | board load | est. $/1k |
+|---|---|---|---|---|---|
+| A | SignalFire full pipeline | 0.893 (67/75) | 0.893 (67/75) | 0.233 | **$1.10** |
+| B | Claude Sonnet 5.5 alone (batch) | 0.853 (64/75) | 0.893 (67/75) | 0.267 | **$2.09** |
+| C | DeepSeek alone, one pass | 0.880 (66/75) | 0.880 (66/75) | 0.228 | **$0.62** |
+| D | SignalFire without the Claude reviewer | 0.893 (67/75) | 0.893 (67/75) | 0.228 | $0.87 |
+
+### Cyclone Idai 2019 — untouched generalization test (Mozambique, Zimbabwe, Malawi; 779 posts, 118 true urgent)
+
+Same locked pipeline and prompt, no tuning, no new examples:
+
+- **106/118** true urgent posts on the board (**89.8%**); **28.2%** of posts read (220/779); median 1.3 s; est. **$1.08 per 1,000**.
+- **Honest note:** DeepSeek alone (arm C) matched SignalFire's P1 recall on Idai (105/118) at half the cost ($0.54 per 1,000), and was 2.5× faster. The extra stages are **insurance**, not a recall boost on every event: on Kerala they added 4 urgent posts to the board over the no-reviewer arm (164 vs 160), and the Claude reviewer fixed 3 true urgent posts while losing 0.
+
+All tuning used the Kerala **dev** split only; both test splits (Kerala and Idai) were never used for any prompt, threshold or routing choice.
+
+### Fireworks Ultra-fast — speed and cost (100 Kerala test posts, seed 42, same prompt)
+
+| model | median latency | p95 latency | category agreement | same P1 urgency | est. $/1k |
+|---|---|---|---|---|---|
+| `deepseek-v4p1-flash-1214-ultrafast` | **781 ms** | **1,326 ms** | 95/100 | **100/100** | **$0.435** |
+| `deepseek-v4p1-flash-1214` (standard) | **1,539 ms** | **2,482 ms** | — | — | **$0.176** |
+
+Ultra-fast is ~2× faster for ~2.5× the price, with the same urgency call on every post.
+
+### Models Nexus Auto chose (arm A, Kerala test, 2,301 calls)
+
+| stage | calls | serving models (response `model` field) |
+|---|---|---|
+| First pass (Auto, low effort) | 1,582 | deepseek-v4p1-flash-1214-ultrafast 1,562 · kimi-k3p1-pro-ultrafast 13 · glm-5p3 6 · deepseek-v4p1-flash-1214 1 |
+| Escalation (Auto, high effort) | 531 | deepseek-v4p1-flash-1214-ultrafast 530 · kimi-k3p1-pro-ultrafast 1 |
+| Claude reviewer (Anthropic API) | 188 | claude-sonnet-5-5 188 |
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Post] --> C[Clean: HTML unescape, strip URLs and handles]
+    C --> F[First pass: Nexus Auto, low effort<br/>1,582 calls]
+    F --> S{Safety net: plain-code keywords<br/>stranded, rescue, SOS, phone numbers, ...}
+    S -->|any trigger| E[Escalation: Nexus Auto, high effort<br/>531 posts escalated]
+    F -->|also: low confidence, P1, possibly urgent| E
+    S -->|no trigger and confident| R
+    E --> V{Urgent-looking but not P1?<br/>safety net fired or possibly_urgent}
+    V -->|yes| CR[Claude reviewer: claude-sonnet-5-5<br/>188 calls, fixed 3 urgent, lost 0]
+    V -->|no| R[Routing rule a: board if P1,<br/>excluded category, or low confidence]
+    CR --> R
+    R -->|353 posts, 164 of 189 true urgent| B[Human board]
+    R -->|stored and searchable| T[Store]
+    F -.->|error after retries| X[Fail-safe: Needs human check lane<br/>reason: model error]
+    E -.->|error after retries| X
+    CR -.->|error after retries| X
+```
+
+| Stage | Code | Measured effect on the Kerala test run |
+|---|---|---|
+| Clean | `pipeline.clean` | Strips URLs and `@handles`, unescapes HTML; handles and URLs never reach a model or the screen. |
+| First pass | `FireworksClassifier` on `auto`, low effort | Classifies all 1,582 posts; 2,092 of 2,301 total calls (91%) served by DeepSeek Ultra-fast. |
+| Safety net | `SAFETY_NET_PATTERNS` | Keyword/regex triggers force escalation whatever the first pass said; 531 posts escalated (33.6%). |
+| Escalation | same classifier, high effort | Reconsiders the first answer with the post and the first answer as context. |
+| Claude reviewer | `ClaudeReviewer` | 188 calls; changed the category on 19 posts, fixed 3 true urgent posts, lost 0. |
+| Routing | `route`, rule (a) | 353 posts to the board (22.3% read), 164/189 true urgent on the board. |
+| Fail-safe | `Pipeline.process` | Any failed model call routes to **Needs human check**; 0 model errors in the Kerala and Idai runs, covered by tests. |
+
+## Plain code has the last word on safety
+
+The safety net, the routing rule and the fail-safe are plain Python, not model judgement. A model error after retries sends the post to the **Needs human check** lane with reason "model error" — never to the bin — and it stays in every denominator. Recall-first triggers escalate even when a confident first pass said otherwise. Covered by [tests/test_pipeline.py](tests/test_pipeline.py) and [tests/test_classify.py](tests/test_classify.py); run `pytest` or see CI.
+
+## How Nexus was used
+
+SignalFire was built entirely in Claude Code through Fireworks Nexus. At runtime, Nexus Auto chooses the serving model: Auto served **92%** of calls on open models, almost all DeepSeek Ultra-fast (2,092 of 2,301 calls); the optional Claude reviewer is called directly through the Anthropic API.
+
+## Five-minute judge path
+
+See [JUDGE.md](JUDGE.md): open <https://signalfire-triage.vercel.app> → **Start replay** → **Human labels** → **Report card**; or clone and run `python scripts/demo.py`. `python scripts/check_judge.py` runs pytest and checks the key numbers in `results/` against this README, printing a pass/fail table.
+
+## Limits
+
+- **46% of board cards are truly urgent** (164/353). That is deliberate: recall first, so the board over-includes rather than dropping an urgent post; a coordinator skims 22.3% of the feed instead of 100%.
+- **25 Kerala urgent posts did not reach the board**: 7 request-vs-relief-effort confusions, 16 likely label-noise cases, 2 death-toll news inside sympathy posts (grouped in [results/summary.md](results/summary.md)).
+- **Label noise:** some HumAID labels disagree with the stated rules (e.g. supplies reported as already provided labelled as requests).
+- **English only:** the prompt and data are English; non-English posts fall into `dont_know_cant_judge`.
+- **Replay, not live social media:** the demo replays recorded model outputs; the live pipeline mode needs API keys and is for local use. No social media APIs are connected.
+
+## Data credit, licence and disclosure
+
+Posts come from **HumAID** — Alam, F., Ofli, F., and Imran, M. (2021), *HumAID: Human-Annotated Disaster Incidents Data from Twitter*, ICWSM 2021 — <https://crisisnlp.qcri.org/humaid_dataset>, **CC BY-NC-SA 4.0**. This is a non-commercial research demo; dataset files are downloaded locally (`scripts/get_data.sh`), git-ignored and **not redistributed in this repository**. The static demo replays recorded outputs from those posts with attribution on the page.
+
+Code licence: MIT. **AI disclosure:** built with Claude Code through Fireworks Nexus.
+
+## Development
 
 ```bash
 make setup          # venv + pip install + npm install
 make data           # download HumAID Kerala (and Cyclone Idai test) splits; data/ is git-ignored
 make bench          # arm A/B/C/D on Kerala test + build results/replay.jsonl
 python scripts/demo.py   # build if missing, serve cached replay on http://127.0.0.1:8000
+pytest              # unit tests (tests needing dataset/replay files are skipped in CI)
 ```
 
-`python scripts/routing.py` rebuilds `results/routing.json` from the arm A run records.
-`python bench/generalize.py --event cyclone_idai_2019` runs the generalization benchmark.
-
-## Static demo (no keys, no server)
-
-`python scripts/make_static.py` builds a keyless static copy of the board into `web/static-dist/` (git-ignored): it records exactly what the cached `/stream` sends into `data/events.json`, copies the summary data as JSON files, hides Live mode and adds the HumAID attribution footer. `python scripts/deploy_static.py` builds it and deploys the folder to Vercel with the Vercel CLI.
-
-## Tests and CI
-
-`pytest` runs the unit tests; tests that need the dataset or replay files are skipped in CI, which runs pytest and the frontend build on every push (`.github/workflows/ci.yml`). `cd web && DEMO_URL=<url> npm run e2e` drives the board headless against the local server or the static deployment.
-
-Posts come from HumAID (Alam et al., 2021), CC BY-NC-SA 4.0; this is a non-commercial research demo and the dataset files are never committed.
+`python scripts/routing.py` rebuilds `results/routing.json` from the arm A run records. `python bench/generalize.py --event cyclone_idai_2019` runs the generalization benchmark. `python bench/speed.py` runs the Ultra-fast vs standard comparison. `python scripts/make_static.py` builds the keyless static demo into `web/static-dist/` (git-ignored); `python scripts/deploy_static.py` builds and deploys it to Vercel.

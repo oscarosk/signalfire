@@ -9,9 +9,10 @@
 // against results/benchmark.json (including the faint "full run:" lines), the
 // Specific-first lanes with the "General appeals and reports (n)" divider
 // (expanded by default, collapsible), the Human labels toggle with plain
-// language labels and urgency-based agreement chips (teal "urgent ✓", amber
-// only when the human label is not urgent, neutral grey for disagreements
-// between urgent labels), the "Truly urgent caught" counter, hidden http
+// language labels and urgency-based agreement chips (teal "urgent ✓",
+// outlined grey when the human label is not urgent, neutral grey for
+// disagreements between urgent labels; no amber chips), the "Truly urgent
+// caught" counter, hidden http
 // fragments and mojibake, the 1280x720 layout, the detail panel for every card
 // kind, Confirm/Dismiss, the report drawer (including the specific-vs-board
 // urgency comparison computed from the replay) and console/page errors.
@@ -360,9 +361,10 @@ const labels = await page.evaluate(() => {
       missed: chips.find((c) => c.agreement === "missed_urgent"),
     },
     anyUnderscore: chips.some((c) => c.text.includes("_")),
-    amberOnlyNotUrgent: chips.every((c) =>
-      c.className.includes("amber") ? c.agreement === "not_urgent" : true,
-    ),
+    noAmberChips: chips.every((c) => !c.className.includes("amber")),
+    notUrgentGreyOutline: chips
+      .filter((c) => c.agreement === "not_urgent")
+      .every((c) => c.className.includes("border-stone") && c.className.includes("bg-white")),
     agreeTeal: chips.filter((c) => c.agreement === "urgent_agree").every((c) => c.className.includes("teal") && c.text.endsWith("urgent ✓")),
     disagreeGrey: chips
       .filter((c) => c.agreement === "category_mismatch" || c.agreement === "missed_urgent")
@@ -377,7 +379,8 @@ for (const key of ["urgent_agree", "category_mismatch", "missed_urgent", "not_ur
 }
 check(labels.total === SPECIFIC.cards_total, `human-label chips on all ${labels.total} cards`);
 check(!labels.anyUnderscore, "human-label chips use plain-language labels (no underscores)");
-check(labels.amberOnlyNotUrgent, "amber chip appears only when the human label is not urgent");
+check(labels.noAmberChips, "no human-label chip uses amber (amber is the urgent colour)");
+check(labels.notUrgentGreyOutline, '"not urgent" human-label chip is outlined grey');
 check(labels.agreeTeal, 'teal "urgent ✓" chips when both human label and pipeline are P1 and agree');
 check(labels.disagreeGrey, "category mismatches / missed urgent between urgent labels are neutral grey");
 console.log("sample chips:", JSON.stringify(labels.sample));
