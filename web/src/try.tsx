@@ -1,8 +1,8 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { boardHref, quizHref } from "./env";
-import { fmtMs, modelLabel, plainLabel } from "./format";
+import { fmtMs, modelLabel } from "./format";
 
 const MAX_CHARS = 400;
 
@@ -42,6 +42,12 @@ function TryPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Warm up the serverless function when the page opens (GET ping, no model
+  // call, no rate-limit use) so the first classification is not a cold start.
+  useEffect(() => {
+    fetch("/api/try", { method: "GET", cache: "no-store" }).catch(() => {});
+  }, []);
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -132,8 +138,9 @@ function TryPage() {
           <p data-try-note className="mt-2 text-[12px] text-stone-500">
             Your text is sent to Fireworks for classification and not stored.
           </p>
-          <p className="mt-1 text-[12px] text-stone-400">
-            Demo limit: 10 tries per IP per hour, 500 classifications per day.
+          <p data-try-limits className="mt-1 text-[12px] text-stone-400">
+            Demo limit: 10 tries per IP per hour and 500 classifications per day, best effort per server instance (a
+            cold start resets the counters); the demo runs on a capped demo key.
           </p>
         </section>
 
@@ -164,7 +171,7 @@ function TryPage() {
                 {result.priority ?? "excluded from scoring"}
               </span>
               <span className="rounded border border-stone-200 bg-stone-50 px-2 py-0.5 text-[13px] text-stone-700">
-                {plainLabel(result.category)} · confidence {result.confidence.toFixed(2)}
+                {result.category} · confidence {result.confidence.toFixed(2)}
               </span>
               <span className="rounded border border-stone-200 bg-stone-50 px-2 py-0.5 text-[13px] text-stone-700">
                 {result.on_board ? "Board (human review)" : "Stored"}
@@ -204,6 +211,11 @@ function TryPage() {
               <span data-try-latency className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">
                 {fmtMs(result.latency_ms)}
               </span>
+              {result.latency_ms > 3000 && (
+                <span data-try-cold className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-stone-500">
+                  first call includes server start-up
+                </span>
+              )}
               <span className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">
                 possibly urgent: {String(result.possibly_urgent)}
               </span>

@@ -164,6 +164,17 @@ function parseResult(content) {
   };
 }
 
+// Deterministic fallback for simple counts the model left empty
+// ("6 people", "20 families", "12 stranded"). Never overrides a model value.
+const PEOPLE_RE = /\b(\d[\d,]*)\s+(people|persons?|family|families|kids|children|men|women|residents|villagers|tourists|workers|pilgrims|passengers|injured|dead|missing|stranded)\b/i;
+
+function extractPeopleCount(cleanedText) {
+  const match = PEOPLE_RE.exec(String(cleanedText || ""));
+  if (!match) return null;
+  const value = parseInt(match[1].replace(/,/g, ""), 10);
+  return Number.isFinite(value) && value > 0 && value <= 100000 ? value : null;
+}
+
 function shortModel(model) {
   const m = String(model || "");
   return m.startsWith("accounts/fireworks/models/") ? m.split("/").pop() : m;
@@ -200,6 +211,10 @@ async function classifyText(text, { apiKey, fetchImpl = fetch, now = () => Date.
   }
   if (typeof content !== "string") throw new Error("unexpected response shape");
   const result = parseResult(content);
+  if (result.people_count === null) {
+    const fallback = extractPeopleCount(cleaned);
+    if (fallback !== null) result.people_count = fallback;
+  }
   const label = PROMPT.labels[result.category];
   const routeTo = route(label.priority, result.confidence, PROMPT.threshold);
   return {
@@ -233,6 +248,11 @@ function clientIp(req) {
 }
 
 async function handler(req, res) {
+  // Cheap warm-up ping when the page opens: no model call, no rate-limit use.
+  if (req.method === "GET" || req.method === "HEAD") {
+    res.status(200).json({ ok: true, warm: true });
+    return;
+  }
   if (req.method !== "POST") {
     res.status(405).json({ error: "Use POST." });
     return;
@@ -276,6 +296,7 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.__test = {
   clean,
+  extractPeopleCount,
   safetyNetTriggers,
   route,
   buildPayload,

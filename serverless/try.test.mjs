@@ -190,3 +190,78 @@ test("post text is never logged", async () => {
   }
   assert.equal(captured.join("\n").includes(secret), false);
 });
+
+test("GET is a cheap warm-up ping: no model call, no rate-limit use", async () => {
+  T.resetLimits();
+  const realFetch = globalThis.fetch;
+  let called = 0;
+  globalThis.fetch = async () => {
+    called += 1;
+    throw new Error("should not be called");
+  };
+  try {
+    const res = mockRes();
+    await handler({ method: "GET", headers: { "x-forwarded-for": "10.0.0.50" } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: true, warm: true });
+    assert.equal(called, 0);
+    // the warm-up did not consume the IP's quota
+    for (let i = 0; i < T.PER_IP_PER_HOUR; i++) {
+      assert.equal(T.consume("10.0.0.50").ok, true);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("people counts like '6 people' and '20 families' are extracted when the model leaves them empty", async () => {
+  assert.equal(T.extractPeopleCount("6 people are stuck on the roof"), 6);
+  assert.equal(T.extractPeopleCount("20 families trapped near Dhunche"), 20);
+  assert.equal(T.extractPeopleCount("Need clean drinking water for 1,200 residents"), 1200);
+  assert.equal(T.extractPeopleCount("no numbers here at all"), null);
+
+  T.resetLimits();
+  process.env.FIREWORKS_API_KEY = "test-key";
+  const noCount = { ...REPLY, people_count: null };
+  const { impl } = mockFetch(noCount);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = impl;
+  try {
+    const res = mockRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.0.0.51" },
+        body: { text: "Need clean drinking water for 20 families trapped near Dhunche, call 9847556550" },
+      },
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.people_count, 20);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a people count from the model is never overridden by the fallback", async () => {
+  T.resetLimits();
+  process.env.FIREWORKS_API_KEY = "test-key";
+  const { impl } = mockFetch({ ...REPLY, people_count: 12 });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = impl;
+  try {
+    const res = mockRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.0.0.52" },
+        body: { text: "6 people and 20 families need water" },
+      },
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.people_count, 12);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

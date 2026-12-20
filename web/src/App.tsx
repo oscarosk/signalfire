@@ -177,9 +177,11 @@ export default function App() {
         fetch(`${DATA_BASE}config.json`).then((r) => r.json()),
         fetch(`${DATA_BASE}specific_stats.json`).then((r) => r.json()),
         fetch(`${DATA_BASE}routing.json`).then((r) => r.json()),
+        fetch(`${DATA_BASE}generalization.json`).then((r) => r.json()),
+        fetch(`${DATA_BASE}speed.json`).then((r) => r.json()),
       ])
-        .then(([benchmark, summary_md, config, specific_stats, routing]) =>
-          setSummary({ benchmark, summary_md, config, specific_stats, routing }),
+        .then(([benchmark, summary_md, config, specific_stats, routing, generalization, speed]) =>
+          setSummary({ benchmark, summary_md, config, specific_stats, routing, generalization, speed }),
         )
         .catch(() => {});
       return;

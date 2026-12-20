@@ -78,7 +78,7 @@ def write_data(events: list[dict[str, Any]]) -> None:
     (DATA_DIR / "events.json").write_text(
         json.dumps(events, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
-    for name in ("benchmark.json", "config.json", "routing.json"):
+    for name in ("benchmark.json", "config.json", "routing.json", "generalization.json", "speed.json"):
         src = RESULTS / name
         if not src.exists():
             raise SystemExit(f"{src} not found")

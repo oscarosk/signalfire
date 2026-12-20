@@ -47,6 +47,8 @@ CONFIG_PATH = RESULTS / "config.json"
 BENCHMARK_PATH = RESULTS / "benchmark.json"
 SUMMARY_PATH = RESULTS / "summary.md"
 ROUTING_PATH = RESULTS / "routing.json"
+GENERALIZATION_PATH = RESULTS / "generalization.json"
+SPEED_PATH = RESULTS / "speed.json"
 DIST = ROOT / "web" / "dist"
 
 app = FastAPI(title="SignalFire")
@@ -299,17 +301,17 @@ def api_summary() -> JSONResponse:
         if CONFIG_PATH.exists()
         else None
     )
-    routing = (
-        json.loads(ROUTING_PATH.read_text(encoding="utf-8"))
-        if ROUTING_PATH.exists()
-        else None
-    )
+    def load_optional(path: Path) -> Any:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
     return JSONResponse({
         "benchmark": benchmark,
         "summary_md": summary_md,
         "config": config,
         "specific_stats": specific_stats(),
-        "routing": routing,
+        "routing": load_optional(ROUTING_PATH),
+        "generalization": load_optional(GENERALIZATION_PATH),
+        "speed": load_optional(SPEED_PATH),
     })
 
 

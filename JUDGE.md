@@ -10,7 +10,7 @@ Open **<https://signalfire-triage.vercel.app>**.
 4. Press **Report card** for the full-test headline, the same-600 comparison, the Cyclone Idai generalization summary, the Ultra-fast speed numbers and the models Nexus Auto chose.
 
 5. From the top bar, open **You vs SignalFire**: mark 20 Kerala test posts urgent or not urgent within 60 seconds and see your calls beside SignalFire's recorded decisions and the human labels (static, no keys).
-6. From the top bar, open **Try a post**: type up to 400 characters and classify it with the locked first pass, safety net and routing through Fireworks Auto (serverless function, Claude reviewer off; 10 tries per IP per hour, 500 a day).
+6. From the top bar, open **Try a post**: type up to 400 characters and classify it with the locked first pass, safety net and routing through Fireworks Auto (serverless function, Claude reviewer off). Limits are 10 tries per IP per hour and 500 a day, best effort per server instance; the demo runs on a capped demo key. The page warms the function on open, and a call over 3 s is labelled "first call includes server start-up".
 
 The board page is a static replay: recorded model outputs played in the browser, no server and no model called. The footer carries the HumAID attribution.
 

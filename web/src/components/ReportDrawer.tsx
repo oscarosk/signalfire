@@ -43,7 +43,7 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
       <div className="absolute inset-0 bg-stone-900/20" />
       <aside
         data-panel="report"
-        className="relative z-10 flex h-full w-[600px] flex-col overflow-y-auto border-l border-stone-200 bg-white shadow-xl"
+        className="relative z-10 flex h-full w-[680px] flex-col overflow-y-auto border-l border-stone-200 bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 flex items-center justify-between border-b border-stone-200 bg-white px-5 py-3">
@@ -134,13 +134,13 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
             <table className="w-full text-left text-[13px]">
               <thead className="text-[12px] text-stone-500">
                 <tr className="border-b border-stone-200">
-                  <th className="py-1.5 pr-2 font-medium">Arm</th>
-                  <th className="py-1.5 pr-2 font-medium">P1 recall</th>
-                  <th className="py-1.5 pr-2 font-medium">P1 on board</th>
-                  <th className="py-1.5 pr-2 font-medium">Board load</th>
-                  <th className="py-1.5 pr-2 font-medium">P1 prec.</th>
-                  <th className="py-1.5 pr-2 font-medium">Est. $/1k</th>
-                  <th className="py-1.5 font-medium">p50</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Arm</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">P1 recall</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">P1 on board</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Load</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Prec.</th>
+                  <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Est. $/1k</th>
+                  <th className="py-1.5 font-medium whitespace-nowrap">p50</th>
                 </tr>
               </thead>
               <tbody>
@@ -188,6 +188,131 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
               {fmtMs(rt.latency_ms_p95)}, est. {fmtUsd(rt.est_cost_per_1k_usd)} per 1,000 at standard list prices.
             </p>
           </section>
+
+          {summary?.generalization && (() => {
+            const g = summary.generalization!;
+            const ga = g.arms.A;
+            const gc = g.arms.C;
+            const added = a.p1_on_board - d.p1_on_board;
+            return (
+              <section data-idai-section>
+                <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">
+                  Generalization — Cyclone Idai 2019 (untouched test, {g.n} posts, {g.p1_true} true P1)
+                </h3>
+                <table className="w-full text-left text-[13px]">
+                  <thead className="text-[12px] text-stone-500">
+                    <tr className="border-b border-stone-200">
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Arm</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">P1 recall</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">P1 on board</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Load</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Est. $/1k</th>
+                      <th className="py-1.5 font-medium whitespace-nowrap">p50</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(
+                      [
+                        ["A", "SignalFire full pipeline (locked)", ga],
+                        ["C", "DeepSeek alone, one pass", gc],
+                      ] as const
+                    ).map(([key, label, m]) => (
+                      <tr key={key} className={["border-b border-stone-100", key === "A" ? "bg-stone-50 font-medium" : ""].join(" ")}>
+                        <td className="py-1.5 pr-2">
+                          <span className="mr-1.5 text-stone-400">{key}</span>
+                          {label}
+                        </td>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">
+                          {pct(m.p1_recall)} ({m.tp}/{m.p1_true})
+                        </td>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">
+                          {pct(m.p1_on_board_recall)} ({m.p1_on_board}/{m.p1_true})
+                        </td>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">{pct(m.board_load)}</td>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">{fmtUsd(m.est_cost_per_1k_usd)}</td>
+                        <td className="py-1.5 whitespace-nowrap">{fmtMs(m.time_to_flag_ms_median)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p data-idai-note className="mt-2 text-[12px] leading-snug text-stone-500">
+                  Honest note: DeepSeek alone matched SignalFire's P1 recall ({gc.tp}/{gc.p1_true}) at half the cost (
+                  {fmtUsd(gc.est_cost_per_1k_usd)} vs {fmtUsd(ga.est_cost_per_1k_usd)} per 1,000), with lower latency
+                  (median {fmtMs(gc.time_to_flag_ms_median)} vs {fmtMs(ga.time_to_flag_ms_median)}, p95{" "}
+                  {fmtMs(gc.time_to_flag_ms_p95)} vs {fmtMs(ga.time_to_flag_ms_p95)}). The extra stages are insurance:
+                  on Kerala they added {added} urgent posts to the board over the no-reviewer arm, and the reviewer
+                  fixed {a.reviewer?.p1_fixed ?? 0} and lost {a.reviewer?.p1_lost ?? 0}.
+                </p>
+              </section>
+            );
+          })()}
+
+          {summary?.speed && (() => {
+            const sp = summary.speed!;
+            const agg = sp.summary;
+            const runs = sp.runs ?? [];
+            const range = (r: [number, number] | undefined, fmt: (v: number) => string) =>
+              r ? (r[0] === r[1] ? fmt(r[0]) : `${fmt(r[0])}–${fmt(r[1])}`) : "-";
+            const modelRow = (label: string, key: "ultrafast" | "standard") => {
+              if (agg) {
+                const m = agg[key];
+                return (
+                  <tr key={key} className="border-b border-stone-100">
+                    <td className="py-1.5 pr-2">{label}</td>
+                    <td className="py-1.5 pr-2 whitespace-nowrap">{range(m.median_latency_ms_range, (v) => fmtMs(v))}</td>
+                    <td className="py-1.5 pr-2 whitespace-nowrap">{range(m.p95_ms_range, (v) => fmtMs(v))}</td>
+                    <td className="py-1.5 whitespace-nowrap">
+                      {range(m.est_cost_per_1k_usd_range, (v) => fmtUsd(v, 3))}
+                    </td>
+                  </tr>
+                );
+              }
+              const m = sp.results?.[key];
+              if (!m) return null;
+              return (
+                <tr key={key} className="border-b border-stone-100">
+                  <td className="py-1.5 pr-2">{label}</td>
+                  <td className="py-1.5 pr-2 whitespace-nowrap">{fmtMs(m.latency_ms_median)}</td>
+                  <td className="py-1.5 pr-2 whitespace-nowrap">{fmtMs(m.latency_ms_p95)}</td>
+                  <td className="py-1.5 whitespace-nowrap">{fmtUsd(m.est_cost_per_1k_usd, 3)}</td>
+                </tr>
+              );
+            };
+            const bothOk = agg?.both_ok ?? sp.agreement?.both_ok ?? 0;
+            const catAgree = agg?.category_agree ?? sp.agreement?.category_agree ?? 0;
+            const p1Agree = agg?.p1_urgency_agree ?? sp.agreement?.p1_urgency_agree ?? 0;
+            const nPerRun = sp.n_per_run ?? sp.runs?.[0]?.n ?? 100;
+            const seeds = sp.seeds ?? runs.map((r) => r.seed);
+            return (
+              <section data-speed-section>
+                <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">
+                  Ultra-fast vs standard DeepSeek — {nPerRun} Kerala test posts per run
+                  {seeds.length ? ` (seed ${seeds.join(", ")})` : ""}
+                </h3>
+                <table className="w-full text-left text-[13px]">
+                  <thead className="text-[12px] text-stone-500">
+                    <tr className="border-b border-stone-200">
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Model</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">Median</th>
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">p95</th>
+                      <th className="py-1.5 font-medium whitespace-nowrap">Est. $/1k</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {modelRow("deepseek-v4p1-flash-1214-ultrafast", "ultrafast")}
+                    {modelRow("deepseek-v4p1-flash-1214 (standard)", "standard")}
+                  </tbody>
+                </table>
+                <p data-speed-note className="mt-2 text-[12px] leading-snug text-stone-500">
+                  {agg
+                    ? `${agg.runs} runs × ${nPerRun} posts (range shown across runs); `
+                    : ""}
+                  same category on {catAgree}/{bothOk} sampled posts, same P1 urgency on {p1Agree}/{bothOk}
+                  {agg ? ` (all ${agg.total_samples} sampled posts)` : ""}.
+                </p>
+              </section>
+            );
+          })()}
 
           {summary?.routing && (
             <section data-routing-section>

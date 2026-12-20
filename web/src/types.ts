@@ -154,10 +154,97 @@ export interface Routing {
   notes: string[];
 }
 
+export interface GeneralizationArm {
+  n: number;
+  p1_true: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  p1_recall: number;
+  p1_precision: number;
+  p1_on_board: number;
+  p1_on_board_recall: number;
+  board: number;
+  board_load: number;
+  model_errors: number;
+  time_to_flag_ms_median: number;
+  time_to_flag_ms_p95: number;
+  est_cost_per_1k_usd: number;
+  claude_calls: number;
+  calls: number;
+}
+
+export interface Generalization {
+  event: string;
+  split: string;
+  n: number;
+  p1_true: number;
+  arms: Record<string, GeneralizationArm & { skipped?: boolean; reason?: string }>;
+  notes: string[];
+}
+
+export interface SpeedModelResult {
+  model: string;
+  n: number;
+  ok?: number;
+  errors?: number;
+  latency_ms_median: number;
+  latency_ms_p95: number;
+  est_cost_per_1k_usd: number;
+}
+
+export interface SpeedAgreement {
+  both_ok: number;
+  category_agree: number;
+  category_agree_share?: number;
+  p1_urgency_agree: number;
+  p1_urgency_agree_share?: number;
+}
+
+export interface SpeedRun {
+  seed: number;
+  n: number;
+  results: Record<string, SpeedModelResult>;
+  agreement: SpeedAgreement;
+}
+
+export interface SpeedSummary {
+  n_per_run?: number;
+  seeds?: number[];
+  runs?: SpeedRun[];
+  results?: Record<string, SpeedModelResult>;
+  agreement?: SpeedAgreement;
+  summary?: {
+    runs: number;
+    total_samples: number;
+    ultrafast: {
+      median_latency_ms_runs: number[];
+      median_latency_ms_range: [number, number];
+      p95_ms_runs: number[];
+      p95_ms_range: [number, number];
+      est_cost_per_1k_usd_runs: number[];
+      est_cost_per_1k_usd_range: [number, number];
+    };
+    standard: {
+      median_latency_ms_runs: number[];
+      median_latency_ms_range: [number, number];
+      p95_ms_runs: number[];
+      p95_ms_range: [number, number];
+      est_cost_per_1k_usd_runs: number[];
+      est_cost_per_1k_usd_range: [number, number];
+    };
+    both_ok: number;
+    category_agree: number;
+    p1_urgency_agree: number;
+  };
+}
+
 export interface Summary {
   benchmark: Benchmark | null;
   summary_md: string;
   config: Record<string, unknown> | null;
   specific_stats?: SpecificStats | null;
   routing?: Routing | null;
+  generalization?: Generalization | null;
+  speed?: SpeedSummary | null;
 }

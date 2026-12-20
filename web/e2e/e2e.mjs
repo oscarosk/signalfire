@@ -102,8 +102,14 @@ await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
 
 const consoleErrors = [];
 const pageErrors = [];
+// The Try a post warm-up GET only has a handler on the Vercel deployment; on
+// local servers /api/try is 404 and the browser logs a failed-resource error.
+const tryHosted = /^\.vercel\.app$/i.test(new URL(BASE).hostname);
 page.on("console", (m) => {
-  if (m.type() === "error") consoleErrors.push(m.text());
+  if (m.type() !== "error") return;
+  const loc = m.location()?.url || "";
+  if (!tryHosted && loc.includes("/api/try")) return;
+  consoleErrors.push(m.text());
 });
 page.on("pageerror", (e) => pageErrors.push(String(e)));
 // ERR_ABORTED is the client closing the EventSource on "done" or restart: not an error.
@@ -539,6 +545,10 @@ const report = await page.evaluate(async () => {
     specificStats = summary.specific_stats;
     routing = summary.routing;
   }
+  const sections = [...panel.querySelectorAll("section")];
+  const sameSection = sections.find((sec) => sec.textContent.includes("Same-subset comparison"));
+  const sameHeaders = sameSection ? [...sameSection.querySelectorAll("thead th")] : [];
+  const refHeight = sameHeaders.length ? sameHeaders[0].getBoundingClientRect().height : 0;
   return {
     text: panel?.textContent || "",
     batchLatency: panel?.querySelector("[data-batch-latency]")?.textContent?.trim(),
@@ -546,6 +556,12 @@ const report = await page.evaluate(async () => {
     specificCompare: panel?.querySelector("[data-specific-compare]")?.textContent || "",
     routingText: panel?.querySelector("[data-routing-section]")?.textContent || "",
     routingTotal: panel?.querySelector("[data-routing-total]")?.textContent || "",
+    idaiText: panel?.querySelector("[data-idai-section]")?.textContent || "",
+    idaiNote: panel?.querySelector("[data-idai-note]")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    speedText: panel?.querySelector("[data-speed-section]")?.textContent || "",
+    speedNote: panel?.querySelector("[data-speed-note]")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    sameHeaderWrapped: sameHeaders.filter((th) => th.getBoundingClientRect().height > refHeight + 2).length,
+    sameHeaderCount: sameHeaders.length,
     specificStats,
     routing,
   };
@@ -576,6 +592,39 @@ check(
     report.specificStats.board_total === expectedSpecific.boardTotal,
   "/api/summary specific_stats are computed from the replay data and match the replay-derived counts",
 );
+// Cyclone Idai and Ultra-fast speed blocks (from generalization.json / speed.json)
+const localGen = JSON.parse(fs.readFileSync(path.join(ROOT, "results", "generalization.json"), "utf8"));
+const localSpeed = JSON.parse(fs.readFileSync(path.join(ROOT, "results", "speed.json"), "utf8"));
+const genA = localGen.arms.A;
+const genC = localGen.arms.C;
+check(
+  report.idaiText.includes("Cyclone Idai 2019") &&
+    report.idaiText.includes(`${genA.p1_on_board}/${genA.p1_true}`) &&
+    report.idaiText.includes(`${genC.tp}/${genC.p1_true}`),
+  "report drawer shows the Cyclone Idai generalization block",
+);
+check(
+  report.idaiNote.includes("matched SignalFire's P1 recall") &&
+    report.idaiNote.includes(`$${genC.est_cost_per_1k_usd.toFixed(2)}`) &&
+    report.idaiNote.includes(`$${genA.est_cost_per_1k_usd.toFixed(2)}`) &&
+    report.idaiNote.includes("added 4 urgent posts"),
+  `report drawer shows the honest DeepSeek-alone note: "${report.idaiNote.slice(0, 120)}…"`,
+);
+check(
+  report.speedText.includes("Ultra-fast vs standard DeepSeek") &&
+    report.speedText.includes("deepseek-v4p1-flash-1214-ultrafast"),
+  "report drawer shows the Ultra-fast vs standard speed block",
+);
+const speedOk = localSpeed.summary
+  ? report.speedNote.includes(`${localSpeed.summary.category_agree}/${localSpeed.summary.both_ok}`) &&
+    report.speedNote.includes(`${localSpeed.summary.p1_urgency_agree}/${localSpeed.summary.both_ok}`)
+  : report.speedNote.includes(`${localSpeed.agreement.category_agree}/${localSpeed.agreement.both_ok}`);
+check(speedOk, `report drawer shows speed agreement: "${report.speedNote}"`);
+check(
+  report.sameHeaderCount >= 7 && report.sameHeaderWrapped === 0,
+  `same-subset table headers do not wrap (${report.sameHeaderWrapped} of ${report.sameHeaderCount} wrapped)`,
+);
+
 // Routing counts: the serving models Nexus Auto picked (first pass vs
 // escalation) and the Claude calls, from results/routing.json.
 const localRouting = JSON.parse(fs.readFileSync(path.join(ROOT, "results", "routing.json"), "utf8"));
@@ -683,13 +732,25 @@ await page.screenshot({ path: path.join(SHOTS, "09_quiz_result.png"), fullPage: 
 
 // ---------------------------------------------------------------- Try a post (live serverless function)
 const tryUrl = new URL("try.html", `${BASE}/`).href;
+const tryRequests = [];
+const tryListener = (r) => {
+  if (r.url().includes("/api/try")) tryRequests.push(r.method());
+};
+page.on("request", tryListener);
 await page.goto(tryUrl, { waitUntil: "networkidle0" });
 await page.waitForSelector("[data-try-input]", { timeout: 10000 });
+await new Promise((r) => setTimeout(r, 400));
 const tryUi = await page.evaluate(() => ({
   maxLength: document.querySelector("[data-try-input]")?.getAttribute("maxlength"),
   note: document.querySelector("[data-try-note]")?.textContent?.replace(/\s+/g, " ").trim(),
+  limits: document.querySelector("[data-try-limits]")?.textContent?.replace(/\s+/g, " ").trim(),
   boardHref: [...document.querySelectorAll("header a")].find((a) => a.textContent.trim() === "Board")?.getAttribute("href"),
 }));
+check(tryRequests.includes("GET"), `Try a post warms the function with a GET ping on open (${JSON.stringify(tryRequests)})`);
+check(
+  (tryUi.limits || "").includes("best effort per server instance") && (tryUi.limits || "").includes("capped demo key"),
+  `Try a post discloses best-effort per-instance limits and capped demo key: "${tryUi.limits}"`,
+);
 check(tryUi.maxLength === "400", `Try a post text box is limited to 400 characters (maxlength=${tryUi.maxLength})`);
 check(
   tryUi.note === "Your text is sent to Fireworks for classification and not stored.",
@@ -715,6 +776,15 @@ if (tryAvailable) {
   }));
   check(!tryResult.error, `Try a post returned a classification (error: ${tryResult.error})`);
   check(tryResult.lane === "Urgent request", `Try a post lane: "${tryResult.lane}"`);
+  const urgentMentions = (tryResult.resultText.match(/urgent request/gi) || []).length;
+  check(urgentMentions === 1, `Try a post does not repeat "urgent request" (${urgentMentions} mention)`);
+  check(
+    /\d+(\.\d+)? (ms|s)/.test(tryResult.latency) &&
+      (parseFloat(tryResult.latency) <= 3 ||
+        (await page.$("[data-try-cold]")) !== null ||
+        !/s$/.test(tryResult.latency)),
+    `Try a post labels calls over 3 s with a server start-up hint (${tryResult.latency})`,
+  );
   check(
     tryResult.resultText.includes("Need") && tryResult.resultText.includes("Place") &&
       tryResult.resultText.includes("Contact") && tryResult.resultText.includes("Board (human review)"),
