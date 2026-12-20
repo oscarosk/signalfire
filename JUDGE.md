@@ -14,16 +14,31 @@ Open **<https://signalfire-triage.vercel.app>**.
 
 The board page is a static replay: recorded model outputs played in the browser, no server and no model called. The footer carries the HumAID attribution.
 
-## Option B — run locally
+## Option B — run locally (no keys needed)
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/oscarosk/signalfire.git; cd signalfire
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python scripts/get_data.py
+.venv\Scripts\python scripts/demo.py
+```
+
+macOS / Linux:
 
 ```bash
 git clone https://github.com/oscarosk/signalfire.git && cd signalfire
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt   # or .venv/bin/pip on macOS/Linux
-python scripts/demo.py
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/get_data.py
+.venv/bin/python scripts/demo.py
 ```
 
-Open <http://127.0.0.1:8000>. `scripts/demo.py` builds `results/replay.jsonl` from the cached arm A run and the frontend if missing, then serves the cached replay. It needs no API keys.
+Open <http://127.0.0.1:8000>. `scripts/get_data.py` downloads the public HumAID splits from Hugging Face (no key). `scripts/demo.py` rebuilds the git-ignored `results/replay.jsonl` from the committed `results/replay_public.jsonl` plus that data, builds the frontend if missing (Node.js 20+ on PATH), and serves the cached replay. No API keys are needed.
+
+To re-run the benchmark yourself you need Fireworks and Anthropic keys (`cp .env.example .env`); arms A–D take about 10 minutes and cost about $5 in API calls.
 
 ## Verify the numbers yourself
 
@@ -42,6 +57,7 @@ This runs `pytest` and checks the headline numbers in `results/` against this RE
 | Model client, prompt, Claude reviewer | [signalfire/classify.py](signalfire/classify.py) |
 | Benchmark runner (arms A/B/C/D) | [bench/run.py](bench/run.py) |
 | Generalization and speed runs | [bench/generalize.py](bench/generalize.py), [bench/speed.py](bench/speed.py) |
+| Keyless replay rebuild and data download | [scripts/make_replay.py](scripts/make_replay.py), [scripts/get_data.py](scripts/get_data.py), [results/replay_public.jsonl](results/replay_public.jsonl) |
 | Serving-model routing counts | [scripts/routing.py](scripts/routing.py), [results/routing.json](results/routing.json) |
 | Board and static deployment | [web/src/App.tsx](web/src/App.tsx), [scripts/make_static.py](scripts/make_static.py), [scripts/deploy_static.py](scripts/deploy_static.py) |
 | Tests and CI | [tests/](tests/), [.github/workflows/ci.yml](.github/workflows/ci.yml) |

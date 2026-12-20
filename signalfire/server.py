@@ -57,9 +57,12 @@ app = FastAPI(title="SignalFire")
 
 def load_replay() -> list[dict[str, Any]]:
     if not REPLAY_PATH.exists():
-        raise FileNotFoundError(
-            f"{REPLAY_PATH} not found; run scripts/make_replay.py (make replay) first"
-        )
+        from scripts.make_replay import MissingDataError, ensure_replay
+
+        try:
+            ensure_replay()
+        except MissingDataError as exc:
+            raise FileNotFoundError(str(exc)) from exc
     return [
         json.loads(line)
         for line in REPLAY_PATH.read_text(encoding="utf-8").splitlines()

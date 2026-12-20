@@ -7,6 +7,32 @@
 
 **Live demo:** <https://signalfire-triage.vercel.app> — press **Start replay**, toggle **Human labels**, open the **Report card**. Then try [**You vs SignalFire**](https://signalfire-triage.vercel.app/you-vs-signalfire.html) (20 posts, 60 seconds, no keys) and [**Try a post**](https://signalfire-triage.vercel.app/try.html) (classify your own text with the locked first pass via a serverless function).
 
+**Judges: use the live link — no setup.** **Local demo: no keys needed.**
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/oscarosk/signalfire.git; cd signalfire
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python scripts/get_data.py
+.venv\Scripts\python scripts/demo.py
+```
+
+macOS / Linux:
+
+```bash
+git clone https://github.com/oscarosk/signalfire.git && cd signalfire
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/get_data.py
+.venv/bin/python scripts/demo.py
+```
+
+Open <http://127.0.0.1:8000>. `scripts/get_data.py` downloads the public HumAID splits from Hugging Face (no key; same files as `scripts/get_data.sh`). `scripts/demo.py` rebuilds the git-ignored `results/replay.jsonl` from the committed `results/replay_public.jsonl` plus that data, builds the frontend if missing (needs Node.js 20+ on PATH), and serves the cached replay. If the data is missing it prints the one command to run instead of a traceback.
+
+**Running the benchmark yourself** (arms A–D, about 10 minutes) needs Fireworks and Anthropic keys: `cp .env.example .env` and fill in `FIREWORKS_API_KEY` and `ANTHROPIC_API_KEY`. It makes paid API calls (about $5 at public list prices).
+
 ![SignalFire board replay](docs/demo.gif)
 
 *Board replay recorded from the live demo at 1280×720 (Kerala floods 2018 test split, 1,582 posts, arm A).*
@@ -148,12 +174,17 @@ python -m signalfire.triage messages.csv --out messages.triaged.csv
 
 ## Development
 
+With `make` (macOS, Linux, or Git Bash on Windows):
+
 ```bash
-make setup          # venv + pip install + npm install
-make data           # download HumAID Kerala (and Cyclone Idai test) splits; data/ is git-ignored
-make bench          # arm A/B/C/D on Kerala test + build results/replay.jsonl
+make setup          # venv + pip install (includes pytest) + npm install
+make data           # download HumAID splits via scripts/get_data.py; data/ is git-ignored
+make bench          # needs keys in .env: arm A/B/C/D on Kerala test (~10 min, ~$5)
+make replay         # rebuild results/replay.jsonl from replay_public.jsonl + data (no key)
 python scripts/demo.py   # build if missing, serve cached replay on http://127.0.0.1:8000
-pytest              # unit tests (tests needing dataset/replay files are skipped in CI)
+pytest              # unit tests (6 need data/ + replay.jsonl; skipped otherwise)
 ```
+
+Without `make` (Windows), use the commands at the top of this README: `python -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.txt`, `.venv\Scripts\python scripts/get_data.py`, `.venv\Scripts\python scripts/demo.py`.
 
 `python scripts/routing.py` rebuilds `results/routing.json` from the arm A run records. `python bench/generalize.py --event cyclone_idai_2019` runs the generalization benchmark. `python bench/speed.py` runs the Ultra-fast vs standard comparison. `python scripts/make_static.py` builds the keyless static demo into `web/static-dist/` (git-ignored); `python scripts/deploy_static.py` builds and deploys it to Vercel.

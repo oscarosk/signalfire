@@ -23,7 +23,7 @@ setup:
 	cd web && npm install
 
 data:
-	bash scripts/get_data.sh
+	$(PY) scripts/get_data.py
 
 bench:
 	$(PY) bench/run.py --split test --arms A,B,C,D

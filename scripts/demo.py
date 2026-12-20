@@ -1,6 +1,8 @@
 """One-command demo: build what is missing, then serve the cached replay.
 
-- Builds results/replay.jsonl if it is missing (scripts/make_replay.py).
+- Builds results/replay.jsonl if it is missing, joining the committed
+  results/replay_public.jsonl with the HumAID test split (no API key needed;
+  run scripts/get_data.py first).
 - Builds the frontend (web/dist) if it is missing: npm install + npm run build.
 - Starts uvicorn in cached mode on http://127.0.0.1:8000 (SSE + /api/summary +
   the built board).
@@ -20,6 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+from scripts.make_replay import MissingDataError, ensure_replay  # noqa: E402
 
 REPLAY = ROOT / "results" / "replay.jsonl"
 DIST = ROOT / "web" / "dist"
@@ -64,9 +68,13 @@ def build_frontend() -> None:
 
 
 def main() -> None:
-    if not REPLAY.exists():
-        print("results/replay.jsonl missing; building it from the arm A test run ...")
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "make_replay.py")], check=True)
+    try:
+        if not REPLAY.exists():
+            print("results/replay.jsonl missing; rebuilding it from replay_public.jsonl + HumAID data ...")
+        ensure_replay()
+    except MissingDataError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
     if not DIST.exists():
         build_frontend()
     print(f"SignalFire demo (cached mode): http://{HOST}:{PORT}/")

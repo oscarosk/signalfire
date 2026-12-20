@@ -129,7 +129,11 @@ def main() -> None:
     args = parser.parse_args()
     if not args.skip_build:
         build_frontend()
-    events = asyncio.run(record_stream())
+    try:
+        events = asyncio.run(record_stream())
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
     write_data(events)
     print(f"Static demo ready in {STATIC_DIST}")
 
