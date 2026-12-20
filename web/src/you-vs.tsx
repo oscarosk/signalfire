@@ -119,7 +119,7 @@ function QuizPage() {
   const secondsLeft = Math.ceil(remainingMs / 1000);
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-800">
+    <div className="flex min-h-screen flex-col bg-stone-100 text-stone-800">
       <header className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-2">
         <h1 className="text-[15px] text-stone-900">
           <span className="font-semibold">SignalFire</span>
@@ -135,15 +135,15 @@ function QuizPage() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-5 text-[14px]">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-5 text-[14px]">
         {error && <p className="rounded border border-stone-300 bg-white p-4 text-stone-700">{error}</p>}
 
         {quiz && phase === "intro" && (
           <section data-quiz-intro className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
             <h2 className="text-[18px] font-semibold text-stone-900">Can you beat SignalFire?</h2>
             <p>
-              {quiz.size} real posts from the HumAID Kerala floods 2018 test split, shuffled with a fixed seed
-              ({quiz.seed}); {quiz.urgent_true} of them are truly urgent (P1) in the human labels. Mark each post{" "}
+              {quiz.size} real posts from the HumAID Kerala floods 2018 test split, sampled with a fixed seed
+              ({quiz.seed}) and ordered by id; {quiz.urgent_true} of them are truly urgent (P1) in the human labels. Mark each post{" "}
               <span className="font-medium">urgent</span> or <span className="font-medium">not urgent</span> within{" "}
               {quiz.time_limit_seconds} seconds. Then see your calls next to SignalFire's recorded decisions and the
               human labels.
@@ -331,6 +331,13 @@ function QuizPage() {
           </section>
         )}
       </main>
+      <footer
+        data-quiz-footer
+        className="border-t border-stone-200 bg-white px-4 py-2 text-center text-[11px] leading-snug text-stone-500"
+      >
+        Posts from HumAID (Alam et al., 2021), CC BY-NC-SA 4.0. Non-commercial research demo. Replay of recorded
+        model outputs; no model is called on this page.
+      </footer>
     </div>
   );
 }

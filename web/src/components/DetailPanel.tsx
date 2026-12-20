@@ -1,5 +1,5 @@
 import type { CardEvent, PathStep, TriageAnswer } from "../types";
-import { displayText, fieldsOf, fmtMs, fmtClock, isClaude, modelLabel } from "../format";
+import { displayText, fieldsOf, fmtMs, fmtDateTimeIST, isClaude, modelLabel } from "../format";
 
 interface Props {
   card: CardEvent | null;
@@ -110,7 +110,7 @@ export default function DetailPanel({ card, onClose }: Props) {
           <div>
             <h2 className="text-[15px] font-semibold text-stone-900">Routing path</h2>
             <p className="text-[12px] text-stone-500">
-              {LANE_LABEL[card.lane] ?? card.lane} · {fmtClock(card.timestamp)}
+              {LANE_LABEL[card.lane] ?? card.lane} · {fmtDateTimeIST(card.timestamp)}
             </p>
           </div>
           <button

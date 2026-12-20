@@ -89,6 +89,25 @@ export function isSpecific(card: {
   return placeMoreSpecific && hasDetail;
 }
 
+// Detail-panel timestamp: date and time in IST (UTC+5:30, the Kerala local
+// time of the August 2018 replay), e.g. "18 Aug 2018, 14:56 IST".
+export function fmtDateTimeIST(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")} IST`;
+}
+
 export function fmtClock(iso: string): string {
   if (!iso) return "";
   const d = new Date(iso);

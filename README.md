@@ -167,9 +167,10 @@ python -m signalfire.triage messages.csv --out messages.triaged.csv
 ```
 
 - The text column is auto-detected (`text`, `tweet_text`, `message`, `content` or `body`); override with `--text-col name`.
-- The output CSV keeps your columns and adds **lane, priority, need, place, people, contact, reason, model** (plus `route`, `model_error`, `latency_ms`), and one summary line is printed (urgent count, posts on the board, model errors, estimated cost).
+- The output CSV keeps your original columns (including the raw text) and adds **clean_text, lane, priority, need, place, people, contact, reason, model** (plus `route`, `model_error`, `latency_ms`), and one summary line is printed (urgent count, posts on the board, model errors, estimated cost).
 - Same locked configuration as the benchmark (`results/config.json`: prompt `cat-v2`, threshold 0.6, routing rule (a), Claude reviewer on when the Anthropic key is set).
-- Handles and URLs are stripped before any model call. Post text is sent to the Fireworks API (and Anthropic for reviewed posts) for classification and is not stored anywhere except the output CSV you choose.
+- `clean_text` is the cleaned text (handles and URLs stripped) sent to the model; the original text column is left untouched. Post text is sent to the Fireworks API (and Anthropic for reviewed posts) for classification and is not stored anywhere except the output CSV you choose.
+- Exit codes: **0** success; **2** missing `FIREWORKS_API_KEY` or bad input (friendly message, no traceback); **3** at least one row had a model error — the CSV is still written with a brief reason in `model_error` (no provider JSON) and a loud warning is printed.
 - A sample CSV of 10 **made-up** messages is in [examples/sample_messages_invented.csv](examples/sample_messages_invented.csv); every row is marked as an invented example, not from HumAID.
 
 ## Development

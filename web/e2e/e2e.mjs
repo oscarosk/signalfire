@@ -498,6 +498,13 @@ for (const [kind, id] of sampleCards) {
     text.includes("Final decision") &&
     text.includes("Model calls");
   check(ok, `detail panel opens for ${kind} (${id})`);
+  const ts = await page.evaluate(
+    () => document.querySelector("[data-panel=detail] p.text-stone-500")?.textContent || "",
+  );
+  check(
+    /Aug 2018/.test(ts) && ts.includes("IST"),
+    `detail panel timestamp has date and timezone (${JSON.stringify(ts.trim())})`,
+  );
   if (kind.includes("reviewed") && id === "1030740368357294080") {
     check(text.includes("Claude Sonnet 5.5"), "reviewed card detail shows Claude Sonnet 5.5");
     await page.screenshot({ path: path.join(SHOTS, "04_detail_reviewed.png") });
@@ -649,6 +656,17 @@ await page.screenshot({ path: path.join(SHOTS, "06_report.png") });
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector("[data-panel=report]"), { timeout: 5000 });
 
+// ---------------------------------------------------------------- board header title
+const titleInfo = await page.evaluate(() => {
+  const h1 = document.querySelector("header h1");
+  return {
+    text: h1?.textContent?.replace(/\s+/g, " ").trim() || "",
+    truncated: h1 ? h1.scrollWidth > h1.clientWidth + 1 : true,
+  };
+});
+check(!titleInfo.truncated, `board title is not truncated at 1280 ("${titleInfo.text}")`);
+check(titleInfo.text.includes("Kerala floods"), "board title names the event");
+
 // ---------------------------------------------------------------- top-bar links
 const navLinks = await page.evaluate(() => ({
   quiz: document.querySelector('[data-nav="you-vs-signalfire"]')?.getAttribute("href") || "",
@@ -672,6 +690,14 @@ const quizInfo = await page.evaluate(() => ({
   posts: document.querySelectorAll("[data-quiz-post]").length,
   timer: document.querySelector("[data-quiz-timer]")?.textContent?.trim() || "",
 }));
+const quizFooter = await page.evaluate(
+  () => document.querySelector("[data-quiz-footer]")?.textContent?.replace(/\s+/g, " ").trim() || "",
+);
+check(
+  quizFooter ===
+    "Posts from HumAID (Alam et al., 2021), CC BY-NC-SA 4.0. Non-commercial research demo. Replay of recorded model outputs; no model is called on this page.",
+  "You vs SignalFire page carries the HumAID attribution footer",
+);
 const quizData = await page.evaluate(async (staticMode) => {
   const res = await fetch(staticMode ? "./data/quiz.json" : "/api/quiz");
   return res.json();

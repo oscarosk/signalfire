@@ -449,9 +449,12 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col overflow-x-hidden bg-stone-100 text-stone-800">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-2">
-        <h1 className="truncate text-[15px] text-stone-900">
+        <h1
+          className="truncate text-[15px] text-stone-900"
+          title="SignalFire · Kerala floods, August 2018 (replay of real, human-labeled posts)"
+        >
           <span className="font-semibold">SignalFire</span>
-          <span className="text-stone-500"> · Kerala floods, August 2018 (replay of real, human-labeled posts)</span>
+          <span className="text-stone-500"> · Kerala floods, August 2018 (replay)</span>
         </h1>
         <div className="flex shrink-0 items-center gap-2 text-[13px]">
           {STATIC_MODE ? (

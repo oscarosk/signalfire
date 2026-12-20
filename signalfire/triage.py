@@ -9,11 +9,16 @@ timestamp columns are carried through to the output. Every row runs through the
 locked configuration in results/config.json (prompt cat-v2, threshold 0.6,
 routing rule (a), Claude reviewer on when ANTHROPIC_API_KEY is set).
 
-The triaged CSV adds: lane, priority, need, place, people, contact, reason,
-model (plus route, model_error, latency_ms). One summary line is printed to
-stdout. Handles and URLs are stripped before any model call. Post text is sent
-to the Fireworks API (and the Anthropic API for reviewed posts) and is not
-stored anywhere except the output CSV you choose.
+The triaged CSV keeps your original columns (including the raw text) and adds:
+clean_text, lane, priority, need, place, people, contact, reason, model (plus
+route, model_error, latency_ms). One summary line is printed to stdout.
+Handles and URLs are stripped into clean_text before any model call; the
+original text column is left untouched. Post text is sent to the Fireworks API
+(and the Anthropic API for reviewed posts) and is not stored anywhere except
+the output CSV you choose.
+
+Exit codes: 0 success, 2 missing/invalid key or input, 3 one or more rows had a
+model error (the CSV is still written; a loud warning is printed).
 
 Cost figures are estimates from public list prices (bench/prices.json).
 """
@@ -37,6 +42,7 @@ CONFIG_PATH = ROOT / "results" / "config.json"
 
 TEXT_COLUMN_CANDIDATES = ("text", "tweet_text", "message", "content", "body")
 OUTPUT_COLUMNS = (
+    "clean_text",
     "lane",
     "priority",
     "need",
@@ -110,9 +116,26 @@ def outcome_cost(outcome: PipelineOutcome, prices: dict[str, dict[str, float]]) 
     return sum(call_cost(RawResponse(content="", **r.model_dump()), prices) or 0.0 for r in records)
 
 
+def short_model_error(message: str | None) -> str:
+    """A brief reason for the model_error column (no provider JSON, one line)."""
+    if not message:
+        return ""
+    first = message.splitlines()[0]
+    # Drop provider JSON / request ids: keep the stage and status only.
+    cut = first.find("{")
+    if cut != -1:
+        first = first[:cut]
+    first = first.strip().rstrip(":").strip()
+    if len(first) > 120:
+        first = first[:117].rstrip() + "..."
+    return first
+
+
 def build_output_row(original: dict[str, Any], outcome: PipelineOutcome, text_col: str) -> dict[str, Any]:
     row = dict(original)
-    row[text_col] = outcome.text  # cleaned text (handles and URLs stripped)
+    # Keep the original text column untouched; clean_text holds the cleaned
+    # text (handles and URLs stripped) that was sent to the model.
+    row["clean_text"] = outcome.text
     row.update({
         "lane": outcome.lane,
         "priority": outcome.final.priority or "",
@@ -123,7 +146,7 @@ def build_output_row(original: dict[str, Any], outcome: PipelineOutcome, text_co
         "reason": outcome.final.reason or "",
         "model": final_model(outcome),
         "route": outcome.route,
-        "model_error": outcome.model_error or "",
+        "model_error": short_model_error(outcome.model_error),
         "latency_ms": round(outcome.latency_ms, 1),
     })
     return row
@@ -166,6 +189,10 @@ def summary_line(
     return line
 
 
+class MissingKeyError(RuntimeError):
+    """Raised when FIREWORKS_API_KEY is not configured."""
+
+
 async def run(
     in_path: Path,
     out_path: Path | None,
@@ -173,7 +200,11 @@ async def run(
     *,
     pipeline: Pipeline | None = None,
     concurrency: int = 8,
-) -> tuple[Path, str]:
+) -> tuple[Path, str, int]:
+    """Run the pipeline and write the triaged CSV.
+
+    Returns (output path, summary line, number of model-error rows).
+    """
     from bench.dev_eval import load_prices
 
     rows, column = read_messages(in_path, text_col)
@@ -183,6 +214,11 @@ async def run(
     owns_pipeline = pipeline is None
     reviewer_off_reason = None
     if owns_pipeline:
+        if not os.environ.get("FIREWORKS_API_KEY"):
+            raise MissingKeyError(
+                "FIREWORKS_API_KEY is not set. Export it (or copy .env.example to .env and fill it in) "
+                "and rerun; see README 'Use it in a real operation'."
+            )
         use_reviewer = bool(config.get("claude_reviewer", True))
         if use_reviewer and not os.environ.get("ANTHROPIC_API_KEY"):
             use_reviewer = False
@@ -217,7 +253,8 @@ async def run(
             writer.writerow(row)
 
     line = summary_line(len(output), outcomes, prices, out_path, reviewer_off_reason)
-    return out_path, line
+    model_errors = sum(1 for o in outcomes if o.model_error is not None)
+    return out_path, line, model_errors
 
 
 def main() -> int:
@@ -231,13 +268,24 @@ def main() -> int:
         print(f"error: {args.csv_path} not found", file=sys.stderr)
         return 2
     try:
-        _, line = asyncio.run(
+        _, line, model_errors = asyncio.run(
             run(args.csv_path, args.out, args.text_col, concurrency=args.concurrency)
         )
+    except MissingKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(line)
+    if model_errors > 0:
+        total = line.split(" messages:", 1)[0].replace("Triaged ", "")
+        print(
+            f"WARNING: {model_errors} of {total} rows had a model error; check the model_error column "
+            "and rerun after fixing the API key or connection.",
+            file=sys.stderr,
+        )
+        return 3
     return 0
 
 
