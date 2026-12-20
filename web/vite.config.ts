@@ -8,7 +8,16 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ mode }) => ({
   base: mode === "static" ? "./" : "/",
   plugins: [react(), tailwindcss()],
-  build: mode === "static" ? { outDir: "static-dist", emptyOutDir: true } : undefined,
+  build: {
+    ...(mode === "static" ? { outDir: "static-dist", emptyOutDir: true } : {}),
+    rollupOptions: {
+      input: {
+        main: "index.html",
+        youvs: "you-vs-signalfire.html",
+        try: "try.html",
+      },
+    },
+  },
   server: {
     proxy: {
       "/stream": "http://localhost:8000",

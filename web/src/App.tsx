@@ -10,8 +10,7 @@ type QueueItem = { event: string; data: unknown };
 
 // Static build (vite --mode static): the board plays a pre-recorded event file
 // in the browser and reads summary data from JSON files; no server, no keys.
-const STATIC_MODE = import.meta.env.MODE === "static";
-const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
+import { DATA_BASE, STATIC_MODE, quizHref, tryHref } from "./env";
 
 const SPEEDS = [
   { label: "0.5×", mult: 0.5 },
@@ -514,6 +513,20 @@ export default function App() {
           >
             Human labels
           </button>
+          <a
+            href={quizHref}
+            data-nav="you-vs-signalfire"
+            className="rounded border border-stone-300 bg-white px-3 py-1 text-stone-700 hover:bg-stone-100"
+          >
+            You vs SignalFire
+          </a>
+          <a
+            href={tryHref}
+            data-nav="try-a-post"
+            className="rounded border border-stone-300 bg-white px-3 py-1 text-stone-700 hover:bg-stone-100"
+          >
+            Try a post
+          </a>
           <button
             onClick={() => setReportOpen(true)}
             className="rounded border border-stone-300 bg-white px-3 py-1 text-stone-700 hover:bg-stone-100"

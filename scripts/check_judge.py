@@ -161,6 +161,38 @@ def main() -> int:
     check("AI disclosure", "Claude Code through Fireworks Nexus",
           "Claude Code through Fireworks Nexus" in readme)
 
+    # README wording fixes and the three new features
+    fail_safe_phrase = "a model failure never silently drops a post: it goes to the Needs human check lane"
+    check("User value: fail-safe wording", "model failure -> Needs human check",
+          fail_safe_phrase in readme)
+    same_600 = (
+        f"{sub['A']['p1_on_board']}/{sub['A']['p1_true']}"
+    )
+    same_600_compare = (
+        f"({same_600}) with fewer posts to read "
+        f"({sub['A']['board_load'] * 100:.1f}% vs {sub['B']['board_load'] * 100:.1f}%) "
+        f"at about half the cost (${sub['A']['est_cost_per_1k_usd']:.2f} vs ${sub['B']['est_cost_per_1k_usd']:.2f} per 1,000)"
+    )
+    check("User value: same-600 vs Claude alone", same_600_compare, same_600_compare in readme)
+    idai_latency = (
+        f"median {gc['time_to_flag_ms_median'] / 1000:.1f} s vs "
+        f"{ga['time_to_flag_ms_median'] / 1000:.1f} s, p95 "
+        f"{gc['time_to_flag_ms_p95'] / 1000:.1f} s vs {ga['time_to_flag_ms_p95'] / 1000:.1f} s"
+    )
+    check("Idai note: measured latency", idai_latency, idai_latency in readme)
+    check("Nepal figures (ADRC, 6 Sep)", "1,341 bodies recovered and 4,996 people on the missing list",
+          "1,341 bodies recovered and 4,996 people on the missing list" in readme)
+    check("Softened non-English note", "splits contain no posts with that label",
+          "splits contain no posts with that label" in readme)
+    check("Operational section", "Use it in a real operation", "## Use it in a real operation" in readme)
+    check("Sample CSV of invented messages", "examples/sample_messages_invented.csv",
+          "examples/sample_messages_invented.csv" in readme)
+    check("Quiz page exists", "web/you-vs-signalfire.html", (ROOT / "web" / "you-vs-signalfire.html").exists())
+    check("Try page exists", "web/try.html", (ROOT / "web" / "try.html").exists())
+    check("Serverless function exists", "serverless/try.js", (ROOT / "serverless" / "try.js").exists())
+    check("Try-a-post privacy note", "Your text is sent to Fireworks for classification and not stored.",
+          "Your text is sent to Fireworks for classification and not stored." in (ROOT / "web" / "src" / "try.tsx").read_text(encoding="utf-8"))
+
     width = max(len(r[0]) for r in rows)
     print(f"{'Check':<{width}}  {'Expected':<38}  Result")
     print(f"{'-' * width}  {'-' * 38}  ------")

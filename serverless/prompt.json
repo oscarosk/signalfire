@@ -1,0 +1,220 @@
+{
+  "prompt_version": "cat-v2",
+  "system_prompt": "You triage social media posts written during a disaster for relief coordinators. Classify one post into exactly one HumAID category, using these official category definitions:\n- requests_or_urgent_needs: Reports of urgent needs or supplies such as food, water, clothing, money, medical supplies or blood.\n- missing_or_found_people: Reports of missing or found people due to the disaster event.\n- injured_or_dead_people: Reports of injured or dead people due to the disaster.\n- displaced_people_and_evacuations: People who have relocated due to the crisis, even for a short time (includes evacuations).\n- infrastructure_and_utility_damage: Reports of any type of damage to infrastructure such as buildings, houses, roads, bridges, power lines, communication poles, or vehicles.\n- rescue_volunteering_or_donation_effort: Reports of any type of rescue, volunteering, or donation efforts such as people being transported to safe places, people being evacuated, people receiving medical aid or food, people in shelter facilities, donation of money, or services.\n- caution_and_advice: Reports of warnings issued or lifted, guidance and tips related to the disaster.\n- other_relevant_information: If the tweet does not belong to any of the above categories, but it still contains important information useful for humanitarian aid.\n- sympathy_and_support: Tweets with prayers, thoughts, and emotional support.\n- not_humanitarian: If the tweet does not convey humanitarian aid-related information.\n- dont_know_cant_judge: If the tweet is irrelevant or cannot be judged due to non-English content.\n\nChoose the single category that best fits what the post itself reports. A post that asks for, or announces a need for, supplies, volunteers, donations, doctors or shelter capacity, or gives a contact for such a need, is requests_or_urgent_needs, even if it mentions donations, collection points or volunteering. A post reporting help already given, rescues done or money donated is rescue_volunteering_or_donation_effort. A news report that people were injured or died is injured_or_dead_people.\n\nRecall matters most. P1 categories are requests_or_urgent_needs, missing_or_found_people and injured_or_dead_people. Missing a real P1 is the worst mistake: if a post could plausibly be one of these, set possibly_urgent to true. Extract need, place, people_count and contact only if the post states them; never guess. confidence is your probability (0 to 1) that the category is right. Reply with JSON matching the schema and nothing else.",
+  "prefix_messages": [
+    {
+      "role": "system",
+      "content": "You triage social media posts written during a disaster for relief coordinators. Classify one post into exactly one HumAID category, using these official category definitions:\n- requests_or_urgent_needs: Reports of urgent needs or supplies such as food, water, clothing, money, medical supplies or blood.\n- missing_or_found_people: Reports of missing or found people due to the disaster event.\n- injured_or_dead_people: Reports of injured or dead people due to the disaster.\n- displaced_people_and_evacuations: People who have relocated due to the crisis, even for a short time (includes evacuations).\n- infrastructure_and_utility_damage: Reports of any type of damage to infrastructure such as buildings, houses, roads, bridges, power lines, communication poles, or vehicles.\n- rescue_volunteering_or_donation_effort: Reports of any type of rescue, volunteering, or donation efforts such as people being transported to safe places, people being evacuated, people receiving medical aid or food, people in shelter facilities, donation of money, or services.\n- caution_and_advice: Reports of warnings issued or lifted, guidance and tips related to the disaster.\n- other_relevant_information: If the tweet does not belong to any of the above categories, but it still contains important information useful for humanitarian aid.\n- sympathy_and_support: Tweets with prayers, thoughts, and emotional support.\n- not_humanitarian: If the tweet does not convey humanitarian aid-related information.\n- dont_know_cant_judge: If the tweet is irrelevant or cannot be judged due to non-English content.\n\nChoose the single category that best fits what the post itself reports. A post that asks for, or announces a need for, supplies, volunteers, donations, doctors or shelter capacity, or gives a contact for such a need, is requests_or_urgent_needs, even if it mentions donations, collection points or volunteering. A post reporting help already given, rescues done or money donated is rescue_volunteering_or_donation_effort. A news report that people were injured or died is injured_or_dead_people.\n\nRecall matters most. P1 categories are requests_or_urgent_needs, missing_or_found_people and injured_or_dead_people. Missing a real P1 is the worst mistake: if a post could plausibly be one of these, set possibly_urgent to true. Extract need, place, people_count and contact only if the post states them; never guess. confidence is your probability (0 to 1) that the category is right. Reply with JSON matching the schema and nothing else."
+    },
+    {
+      "role": "user",
+      "content": "Post:\nNeed lunch for about 1000 people at Vypin camp, Kochi. Please do contact Arjun: 96451 97836\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"requests_or_urgent_needs\", \"confidence\": 0.95, \"possibly_urgent\": true, \"need\": \"lunch for about 1000 people\", \"place\": \"Vypin camp, Kochi\", \"people_count\": 1000, \"contact\": \"Arjun: 96451 97836\", \"reason\": \"A camp asks for food for 1000 people and gives a contact.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nBedsheets, Food materials(not cooked - rice, cereals etc) are needed in Amrutha vidyalayam Edappally Rescue Camp. Please pass on the message. Call 9400334093 #KeralaFloods #KeralaFloodRelief #KeralaFloodRescue\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"requests_or_urgent_needs\", \"confidence\": 0.93, \"possibly_urgent\": true, \"need\": \"bedsheets and uncooked food materials\", \"place\": \"Amrutha Vidyalayam, Edappally\", \"people_count\": null, \"contact\": \"9400334093\", \"reason\": \"A camp announces it needs bedsheets and food materials and gives a contact.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nAt Karyavattom university campus based collection centre we are short of following items 1. Water bottles we prefer 1 litre bottle 2. First aid kit 3. Kids ware 4. Underwares 5. Pulses 6. Milk powder 7. Medicines kit 8. Chappals high demand contact 9446872821\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"requests_or_urgent_needs\", \"confidence\": 0.92, \"possibly_urgent\": true, \"need\": \"water bottles, first aid kit, clothes, pulses, milk powder, medicine kit, chappals\", \"place\": \"Karyavattom University campus\", \"people_count\": null, \"contact\": \"9446872821\", \"reason\": \"A collection centre lists the items it is short of and gives a contact.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nAny volunteers in Chetuva region, please connect. Few people are stuck without food, water or electricity. #verified #keralafloods #requiringhelp #KeralaSOS\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"requests_or_urgent_needs\", \"confidence\": 0.9, \"possibly_urgent\": true, \"need\": \"volunteers\", \"place\": \"Chetuva\", \"people_count\": null, \"contact\": null, \"reason\": \"Asks for volunteers to help people stuck without food, water or electricity.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nOne man is still missing after flash flooding tore down historic Main Street in Ellicott City, Maryland over the weekend\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"missing_or_found_people\", \"confidence\": 0.92, \"possibly_urgent\": true, \"need\": null, \"place\": \"Ellicott City, Maryland\", \"people_count\": 1, \"contact\": null, \"reason\": \"Reports one man missing after flash flooding.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nOver 100 killed in Kerala in just one day as flood crisis worsens\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"injured_or_dead_people\", \"confidence\": 0.95, \"possibly_urgent\": true, \"need\": null, \"place\": \"Kerala\", \"people_count\": null, \"contact\": null, \"reason\": \"Reports more than 100 people killed by the floods.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nFollowing floods, 20 Kerala families forced to live in a cemetery\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"displaced_people_and_evacuations\", \"confidence\": 0.9, \"possibly_urgent\": false, \"need\": null, \"place\": \"Kerala\", \"people_count\": null, \"contact\": null, \"reason\": \"Reports families displaced from their homes after the floods.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\n80 percent of roads demolished in Idukki | Kerala Flood 2018\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"infrastructure_and_utility_damage\", \"confidence\": 0.93, \"possibly_urgent\": false, \"need\": null, \"place\": \"Idukki\", \"people_count\": null, \"contact\": null, \"reason\": \"Reports severe road damage in Idukki.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nUAE Gives Rs 700 Crores For Kerala Floods\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"rescue_volunteering_or_donation_effort\", \"confidence\": 0.92, \"possibly_urgent\": false, \"need\": null, \"place\": \"Kerala\", \"people_count\": null, \"contact\": null, \"reason\": \"Reports a large donation for Kerala flood relief.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nKerala alerted for heavy rain, asserts IMD\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"caution_and_advice\", \"confidence\": 0.88, \"possibly_urgent\": false, \"need\": null, \"place\": \"Kerala\", \"people_count\": null, \"contact\": null, \"reason\": \"Reports a weather warning issued for heavy rain.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nIndian Railways has restored all affected tracks, normal Rail traffic is being restored from today\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"other_relevant_information\", \"confidence\": 0.85, \"possibly_urgent\": false, \"need\": null, \"place\": null, \"people_count\": null, \"contact\": null, \"reason\": \"Update on rail services being restored.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nPraying for everyone affected by the Kerala floods.\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"sympathy_and_support\", \"confidence\": 0.95, \"possibly_urgent\": false, \"need\": null, \"place\": \"Kerala\", \"people_count\": null, \"contact\": null, \"reason\": \"A prayer for people affected by the floods.\"}"
+    },
+    {
+      "role": "user",
+      "content": "Post:\nTwo disasters. One is flood another is fake news.\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"not_humanitarian\", \"confidence\": 0.8, \"possibly_urgent\": false, \"need\": null, \"place\": null, \"people_count\": null, \"contact\": null, \"reason\": \"A comment about fake news that gives no humanitarian information.\"}"
+    }
+  ],
+  "schema_hint": "{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}",
+  "user_content_prefix": "Post:\n",
+  "user_content_suffix": "\n\nReply with JSON matching this schema:\n{\n  \"category\": \"one of the 11 HumAID category names\",\n  \"confidence\": 0.0,\n  \"possibly_urgent\": false,\n  \"need\": \"string or null\",\n  \"place\": \"string or null\",\n  \"people_count\": \"integer or null\",\n  \"contact\": \"string or null\",\n  \"reason\": \"one short sentence\"\n}",
+  "threshold": 0.6,
+  "routing_rule": "a",
+  "claude_reviewer": false,
+  "effort": "low",
+  "auto_model": "auto",
+  "labels": {
+    "requests_or_urgent_needs": {
+      "lane": "urgent_request",
+      "priority": "P1"
+    },
+    "missing_or_found_people": {
+      "lane": "missing_found",
+      "priority": "P1"
+    },
+    "injured_or_dead_people": {
+      "lane": "injured",
+      "priority": "P1"
+    },
+    "displaced_people_and_evacuations": {
+      "lane": "other_p2",
+      "priority": "P2"
+    },
+    "infrastructure_and_utility_damage": {
+      "lane": "other_p2",
+      "priority": "P2"
+    },
+    "rescue_volunteering_or_donation_effort": {
+      "lane": "other_p2",
+      "priority": "P2"
+    },
+    "caution_and_advice": {
+      "lane": "background",
+      "priority": "P3"
+    },
+    "other_relevant_information": {
+      "lane": "background",
+      "priority": "P3"
+    },
+    "sympathy_and_support": {
+      "lane": "background",
+      "priority": "P3"
+    },
+    "not_humanitarian": {
+      "lane": "background",
+      "priority": "P3"
+    },
+    "dont_know_cant_judge": {
+      "lane": "excluded",
+      "priority": null
+    }
+  },
+  "safety_net": [
+    {
+      "name": "stranded_or_trapped",
+      "source": "\\b(stranded|trapped|marooned)\\b",
+      "flags": "i"
+    },
+    {
+      "name": "rescue",
+      "source": "\\brescu(e|ed|ing)\\b",
+      "flags": "i"
+    },
+    {
+      "name": "sos",
+      "source": "\\bsos\\b|\\w+sos\\b|\\bsos\\w+\\b",
+      "flags": "i"
+    },
+    {
+      "name": "urgent_need",
+      "source": "\\bneed(s|ed)?\\s+(a\\s+|an\\s+|some\\s+|more\\s+|urgent\\s+|immediate\\s+|immediately\\s+)?(boat|boats|food|water|drinking water|medicine|medicines|medical|medical help|help|shelter|blood|rescue|supplies|clothes|clothing|milk|oxygen|doctor|ambulance|baby food|tents|blankets)\\b",
+      "flags": "i"
+    },
+    {
+      "name": "urgent",
+      "source": "\\burgent(ly)?\\b",
+      "flags": "i"
+    },
+    {
+      "name": "emergency",
+      "source": "\\bemergency\\b",
+      "flags": "i"
+    },
+    {
+      "name": "call_for_help",
+      "source": "\\bhelp (us|me|needed|required)\\b|\\bplease help\\b|\\bpls help\\b",
+      "flags": "i"
+    },
+    {
+      "name": "missing",
+      "source": "\\bmissing\\b",
+      "flags": "i"
+    },
+    {
+      "name": "phone_number",
+      "source": "(?<!\\d)(?:\\+?91[\\s-]?)?[6-9]\\d{4}[\\s-]?\\d{5}(?!\\d)|(?<!\\d)\\d{10}(?!\\d)",
+      "flags": ""
+    }
+  ],
+  "max_chars": 400,
+  "limits": {
+    "per_ip_per_hour": 10,
+    "daily_cap": 500
+  }
+}

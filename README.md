@@ -1,11 +1,11 @@
 # SignalFire
 
 [![CI](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarosk/signalfire/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-25%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-40%20passed-brightgreen)
 
 **Triage for a live stream of disaster messages:** fast open models read everything, urgent or uncertain posts get a second opinion and a Claude review, and a human confirms every card.
 
-**Live demo (no keys, no server):** <https://signalfire-triage.vercel.app> — press **Start replay**, toggle **Human labels**, open the **Report card**.
+**Live demo:** <https://signalfire-triage.vercel.app> — press **Start replay**, toggle **Human labels**, open the **Report card**. Then try [**You vs SignalFire**](https://signalfire-triage.vercel.app/you-vs-signalfire.html) (20 posts, 60 seconds, no keys) and [**Try a post**](https://signalfire-triage.vercel.app/try.html) (classify your own text with the locked first pass via a serverless function).
 
 ![SignalFire board replay](docs/demo.gif)
 
@@ -15,14 +15,14 @@
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| **User value** | 40% | Relief coordinators and helpline teams get a ranked, human-checked board from a firehose of posts: **164/189** true urgent posts on the board while a human reads only **22.3%** of the feed, median **1.3 s** to flag, est. **$1.14 per 1,000 posts** ([results/summary.md](results/summary.md)). Recall first: the safety net, routing rule and fail-safe are plain code, so an urgent post is never dropped by a model ([tests/test_pipeline.py](tests/test_pipeline.py)). Generalizes untouched to Cyclone Idai 2019: **106/118** urgent on board at **28.2%** read ([results/generalization.json](results/generalization.json)). |
-| **Technical execution** | 30% | Locked two-pass pipeline on Nexus Auto + Claude reviewer ([signalfire/pipeline.py](signalfire/pipeline.py), [signalfire/classify.py](signalfire/classify.py)); prompt-cached prefix; full per-call accounting; measured speed comparison of Ultra-fast vs standard DeepSeek ([results/speed.json](results/speed.json)); Auto serving-model counts ([results/routing.json](results/routing.json)); 25 passing tests and green CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)); reproducible benchmark scripts ([bench/](bench/)). |
+| **User value** | 40% | Relief coordinators and helpline teams get a ranked, human-checked board from a firehose of posts: **164/189** true urgent posts on the board while a human reads only **22.3%** of the feed, median **1.3 s** to flag, est. **$1.14 per 1,000 posts** ([results/summary.md](results/summary.md)). Recall first: the safety net, routing rule and fail-safe are plain code, so a model failure never silently drops a post: it goes to the Needs human check lane ([tests/test_pipeline.py](tests/test_pipeline.py)). On the same 600 posts, SignalFire put as many urgent posts on the board as Claude alone (67/75) with fewer posts to read (23.3% vs 26.7%) at about half the cost ($1.10 vs $2.09 per 1,000). Generalizes untouched to Cyclone Idai 2019: **106/118** urgent on board at **28.2%** read ([results/generalization.json](results/generalization.json)). |
+| **Technical execution** | 30% | Locked two-pass pipeline on Nexus Auto + Claude reviewer ([signalfire/pipeline.py](signalfire/pipeline.py), [signalfire/classify.py](signalfire/classify.py)); prompt-cached prefix; full per-call accounting; measured speed comparison of Ultra-fast vs standard DeepSeek ([results/speed.json](results/speed.json)); Auto serving-model counts ([results/routing.json](results/routing.json)); 31 pytest tests, 9 serverless-function tests and green CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)); reproducible benchmark scripts ([bench/](bench/)). |
 | **Presentation** | 25% | Keyless static board at <https://signalfire-triage.vercel.app>: replay of the real run, urgency-based human-label chips, specific-first lanes, routing-path detail panel, report card, 1280×720 layout checked by a headless end-to-end test ([web/e2e/e2e.mjs](web/e2e/e2e.mjs)). |
 | **Documentation** | 5% | This README, the five-minute [JUDGE.md](JUDGE.md) path, [SPEC.md](SPEC.md), [results/summary.md](results/summary.md), and `python scripts/check_judge.py`, which runs pytest and checks every headline number in this README against `results/`. |
 
 ## The problem
 
-On 26 August 2026 a flash flood and debris flow swept down the Bhote Koshi river in Rasuwa district, Nepal; NDRRMA's 6 September update reported 1,341 people recovered dead and 4,996 still missing ([ADRC report](https://www.adrc.asia/publications/disaster_report/pdf/2026/ADRC_FL_NPL_Rasuwa_20260826_EN.pdf)). During a disaster, requests for boats, food, medicine and missing people are buried in a firehose of sympathy, news and noise. We measured on HumAID's **Kerala floods 2018** (and Cyclone Idai 2019) because labelled data exists there and not yet for the 2026 Nepal flood.
+On 26 August 2026 a flash flood and debris flow swept down the Bhote Koshi river in Rasuwa district, Nepal; NDRRMA's update as of 11:00 on 6 September reported 1,341 bodies recovered and 4,996 people on the missing list ([ADRC report](https://www.adrc.asia/publications/disaster_report/pdf/2026/ADRC_FL_NPL_Rasuwa_20260826_EN.pdf)). During a disaster, requests for boats, food, medicine and missing people are buried in a firehose of sympathy, news and noise. We measured on HumAID's **Kerala floods 2018** (and Cyclone Idai 2019) because labelled data exists there and not yet for the 2026 Nepal flood.
 
 **Who it's for:** relief coordinators and helpline teams who need to see urgent requests fast and verify every card before acting.
 
@@ -52,7 +52,7 @@ Locked configuration (prompt `cat-v2`, threshold 0.6, routing rule (a), Claude r
 Same locked pipeline and prompt, no tuning, no new examples:
 
 - **106/118** true urgent posts on the board (**89.8%**); **28.2%** of posts read (220/779); median 1.3 s; est. **$1.08 per 1,000**.
-- **Honest note:** DeepSeek alone (arm C) matched SignalFire's P1 recall on Idai (105/118) at half the cost ($0.54 per 1,000), and was 2.5× faster. The extra stages are **insurance**, not a recall boost on every event: on Kerala they added 4 urgent posts to the board over the no-reviewer arm (164 vs 160), and the Claude reviewer fixed 3 true urgent posts while losing 0.
+- **Honest note:** DeepSeek alone (arm C) matched SignalFire's P1 recall on Idai (105/118) at half the cost ($0.54 per 1,000), with lower latency (median 1.1 s vs 1.3 s, p95 1.8 s vs 3.6 s). The extra stages are **insurance**, not a recall boost on every event: on Kerala they added 4 urgent posts to the board over the no-reviewer arm (164 vs 160), and the Claude reviewer fixed 3 true urgent posts while losing 0.
 
 All tuning used the Kerala **dev** split only; both test splits (Kerala and Idai) were never used for any prompt, threshold or routing choice.
 
@@ -121,7 +121,7 @@ See [JUDGE.md](JUDGE.md): open <https://signalfire-triage.vercel.app> → **Star
 - **46% of board cards are truly urgent** (164/353). That is deliberate: recall first, so the board over-includes rather than dropping an urgent post; a coordinator skims 22.3% of the feed instead of 100%.
 - **25 Kerala urgent posts did not reach the board**: 7 request-vs-relief-effort confusions, 16 likely label-noise cases, 2 death-toll news inside sympathy posts (grouped in [results/summary.md](results/summary.md)).
 - **Label noise:** some HumAID labels disagree with the stated rules (e.g. supplies reported as already provided labelled as requests).
-- **English only:** the prompt and data are English; non-English posts fall into `dont_know_cant_judge`.
+- **English only:** the prompt and few-shot examples are English; `dont_know_cant_judge` is defined as irrelevant or non-English, but the Kerala (train, dev and test) and Cyclone Idai test splits contain no posts with that label (the model predicted it once on Kerala test, routed to the board as an excluded category), so non-English handling is not evaluated.
 - **Replay, not live social media:** the demo replays recorded model outputs; the live pipeline mode needs API keys and is for local use. No social media APIs are connected.
 
 ## Data credit, licence and disclosure
@@ -129,6 +129,22 @@ See [JUDGE.md](JUDGE.md): open <https://signalfire-triage.vercel.app> → **Star
 Posts come from **HumAID** — Alam, F., Ofli, F., and Imran, M. (2021), *HumAID: Human-Annotated Disaster Incidents Data from Twitter*, ICWSM 2021 — <https://crisisnlp.qcri.org/humaid_dataset>, **CC BY-NC-SA 4.0**. This is a non-commercial research demo; dataset files are downloaded locally (`scripts/get_data.sh`), git-ignored and **not redistributed in this repository**. The static demo replays recorded outputs from those posts with attribution on the page.
 
 Code licence: MIT. **AI disclosure:** built with Claude Code through Fireworks Nexus.
+
+## Use it in a real operation
+
+For helpline teams and WhatsApp exports: export your messages to a CSV with a column of post text (for example a WhatsApp Business chat export or your helpline spreadsheet, one row per message, with an optional `id` and `timestamp` column), then run the locked pipeline over it:
+
+```bash
+pip install -r requirements.txt
+export FIREWORKS_API_KEY=...        # and ANTHROPIC_API_KEY=... for the locked Claude reviewer
+python -m signalfire.triage messages.csv --out messages.triaged.csv
+```
+
+- The text column is auto-detected (`text`, `tweet_text`, `message`, `content` or `body`); override with `--text-col name`.
+- The output CSV keeps your columns and adds **lane, priority, need, place, people, contact, reason, model** (plus `route`, `model_error`, `latency_ms`), and one summary line is printed (urgent count, posts on the board, model errors, estimated cost).
+- Same locked configuration as the benchmark (`results/config.json`: prompt `cat-v2`, threshold 0.6, routing rule (a), Claude reviewer on when the Anthropic key is set).
+- Handles and URLs are stripped before any model call. Post text is sent to the Fireworks API (and Anthropic for reviewed posts) for classification and is not stored anywhere except the output CSV you choose.
+- A sample CSV of 10 **made-up** messages is in [examples/sample_messages_invented.csv](examples/sample_messages_invented.csv); every row is marked as an invented example, not from HumAID.
 
 ## Development
 

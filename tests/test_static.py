@@ -35,6 +35,33 @@ def test_recorded_static_events_match_benchmark():
     assert last_counter["model_split"]["claude"] == bench["claude_calls"]
 
 
+def test_quiz_selection_is_fixed_seed_with_five_urgent():
+    from signalfire.quiz import build_quiz
+
+    quiz = build_quiz()
+    assert quiz["size"] == 20
+    assert quiz["urgent_true"] == 5
+    assert quiz["seed"] == 42
+    assert quiz["time_limit_seconds"] == 60
+    assert len({p["id"] for p in quiz["posts"]}) == 20
+    assert build_quiz()["posts"] == quiz["posts"]  # deterministic
+    for post in quiz["posts"]:
+        assert post["text"]
+        assert post["human_label"]
+        signal = post["signal"]
+        assert signal["route"] in ("board", "store")
+        assert signal["on_board"] == (signal["route"] == "board")
+        assert signal["predicted_label"]
+        assert signal["latency_ms"] >= 0
+
+    from fastapi.testclient import TestClient
+
+    from signalfire.server import app
+
+    body = TestClient(app).get("/api/quiz").json()
+    assert body["size"] == 20 and body["urgent_true"] == 5
+
+
 @pytest.mark.skipif(not ROUTING_PATH.exists(), reason="routing.json not built")
 def test_routing_counts_match_arm_a():
     from fastapi.testclient import TestClient

@@ -600,6 +600,134 @@ await page.screenshot({ path: path.join(SHOTS, "06_report.png") });
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector("[data-panel=report]"), { timeout: 5000 });
 
+// ---------------------------------------------------------------- top-bar links
+const navLinks = await page.evaluate(() => ({
+  quiz: document.querySelector('[data-nav="you-vs-signalfire"]')?.getAttribute("href") || "",
+  tryPost: document.querySelector('[data-nav="try-a-post"]')?.getAttribute("href") || "",
+  quizText: document.querySelector('[data-nav="you-vs-signalfire"], [data-nav="you-vs-signalfire"]')?.textContent?.trim(),
+  tryText: document.querySelector('[data-nav="try-a-post"]')?.textContent?.trim(),
+}));
+check(navLinks.quiz.includes("you-vs-signalfire.html"), `board top bar links to You vs SignalFire (${navLinks.quiz})`);
+check(navLinks.tryPost.includes("try.html"), `board top bar links to Try a post (${navLinks.tryPost})`);
+check(navLinks.quizText === "You vs SignalFire" && navLinks.tryText === "Try a post",
+  `top bar link labels: "${navLinks.quizText}", "${navLinks.tryText}"`);
+
+// ---------------------------------------------------------------- You vs SignalFire (static quiz)
+const quizUrl = new URL("you-vs-signalfire.html", `${BASE}/`).href;
+await page.goto(quizUrl, { waitUntil: "networkidle0" });
+await page.waitForSelector("[data-quiz-start]", { timeout: 10000 });
+await page.screenshot({ path: path.join(SHOTS, "09_quiz_intro.png") });
+await page.click("[data-quiz-start]");
+await page.waitForSelector("[data-quiz-post]", { timeout: 10000 });
+const quizInfo = await page.evaluate(() => ({
+  posts: document.querySelectorAll("[data-quiz-post]").length,
+  timer: document.querySelector("[data-quiz-timer]")?.textContent?.trim() || "",
+}));
+const quizData = await page.evaluate(async (staticMode) => {
+  const res = await fetch(staticMode ? "./data/quiz.json" : "/api/quiz");
+  return res.json();
+}, isStatic);
+check(quizInfo.posts === 20, `quiz shows 20 posts (${quizInfo.posts})`);
+check(/^\d+s left$/.test(quizInfo.timer) && parseInt(quizInfo.timer, 10) <= 60,
+  `quiz 60-second timer running ("${quizInfo.timer}")`);
+check(quizData.size === 20 && quizData.urgent_true === 5 && quizData.seed === 42,
+  `quiz data: ${quizData.size} posts, ${quizData.urgent_true} truly urgent, seed ${quizData.seed}`);
+// Mark every post "Not urgent" and submit.
+await page.evaluate(() => {
+  for (const post of document.querySelectorAll("[data-quiz-post]")) {
+    post.querySelector("[data-quiz-not-urgent]").click();
+  }
+});
+await page.waitForFunction(
+  () => !document.querySelector("[data-quiz-submit]")?.disabled,
+  { timeout: 5000 },
+);
+await page.click("[data-quiz-submit]");
+await page.waitForSelector("[data-quiz-result]", { timeout: 10000 });
+const quizResult = await page.evaluate(() => ({
+  rows: document.querySelectorAll("[data-quiz-row]").length,
+  caught: document.querySelector('[data-quiz-total="caught"]')?.textContent || "",
+  flagged: document.querySelector('[data-quiz-total="flagged"]')?.textContent || "",
+  time: document.querySelector('[data-quiz-total="time"]')?.textContent || "",
+  yourCalls: [...document.querySelectorAll("[data-quiz-your-call]")].map((el) => el.textContent.trim()),
+  signals: [...document.querySelectorAll("[data-quiz-signal]")].map((el) => el.textContent.trim()),
+  humans: [...document.querySelectorAll("[data-quiz-human]")].map((el) => el.textContent.trim()),
+}));
+const signalCaught = quizData.posts.filter((p) => p.human_urgent && p.signal.on_board).length;
+const signalFlagged = quizData.posts.filter((p) => p.signal.on_board).length;
+check(quizResult.rows === 20, `quiz results show all 20 posts (${quizResult.rows})`);
+check(
+  quizResult.caught.includes("You: 0 / 5") && quizResult.caught.includes(`SignalFire: ${signalCaught} / 5 on the board`),
+  `quiz totals (caught): "${quizResult.caught.replace(/\s+/g, " ").trim()}"`,
+);
+check(
+  quizResult.flagged.includes("You: 0 / 20") && quizResult.flagged.includes(`SignalFire: ${signalFlagged} / 20 on the board`),
+  `quiz totals (flagged): "${quizResult.flagged.replace(/\s+/g, " ").trim()}"`,
+);
+check(/You: \d+\.\d s/.test(quizResult.time) && quizResult.time.includes("SignalFire: median"),
+  `quiz totals (time): "${quizResult.time.replace(/\s+/g, " ").trim()}"`);
+check(
+  quizResult.yourCalls.length === 20 && quizResult.yourCalls.every((c) => c === "Not urgent"),
+  "quiz result rows show the judge's choices",
+);
+check(
+  quizResult.signals.every((s) => s === "Stored" || s.startsWith("On board · ")) &&
+    quizResult.signals.filter((s) => s.startsWith("On board · ")).length === signalFlagged,
+  `quiz result rows show SignalFire's recorded decisions (${signalFlagged} on board)`,
+);
+check(
+  quizResult.humans.length === 20 && quizResult.humans.every((h) => / · (urgent|not urgent)$/.test(h)),
+  "quiz result rows show the human labels",
+);
+await page.screenshot({ path: path.join(SHOTS, "09_quiz_result.png"), fullPage: false });
+
+// ---------------------------------------------------------------- Try a post (live serverless function)
+const tryUrl = new URL("try.html", `${BASE}/`).href;
+await page.goto(tryUrl, { waitUntil: "networkidle0" });
+await page.waitForSelector("[data-try-input]", { timeout: 10000 });
+const tryUi = await page.evaluate(() => ({
+  maxLength: document.querySelector("[data-try-input]")?.getAttribute("maxlength"),
+  note: document.querySelector("[data-try-note]")?.textContent?.replace(/\s+/g, " ").trim(),
+  boardHref: [...document.querySelectorAll("header a")].find((a) => a.textContent.trim() === "Board")?.getAttribute("href"),
+}));
+check(tryUi.maxLength === "400", `Try a post text box is limited to 400 characters (maxlength=${tryUi.maxLength})`);
+check(
+  tryUi.note === "Your text is sent to Fireworks for classification and not stored.",
+  `Try a post shows the privacy note: "${tryUi.note}"`,
+);
+check((tryUi.boardHref || "").includes("index.html") || tryUi.boardHref === "/",
+  `Try a post links back to the board (${tryUi.boardHref})`);
+// The serverless function only exists on the Vercel deployment (the local
+// static file server and the FastAPI dev server do not serve /api/try).
+const tryAvailable = isStatic && /\.vercel\.app$/i.test(new URL(BASE).hostname);
+if (tryAvailable) {
+  const tryText = "Need drinking water and boats for 12 people stranded in Rasuwa, please call 9847556550";
+  await page.type("[data-try-input]", tryText);
+  await page.click("[data-try-submit]");
+  await page.waitForSelector("[data-try-result], [data-try-error]", { timeout: 60000 });
+  const tryResult = await page.evaluate(() => ({
+    error: document.querySelector("[data-try-error]")?.textContent?.trim() || null,
+    lane: document.querySelector("[data-try-lane]")?.textContent?.trim() || "",
+    resultText: document.querySelector("[data-try-result]")?.textContent || "",
+    reason: document.querySelector("[data-try-reason]")?.textContent?.trim() || "",
+    model: document.querySelector("[data-try-model]")?.textContent?.trim() || "",
+    latency: document.querySelector("[data-try-latency]")?.textContent?.trim() || "",
+  }));
+  check(!tryResult.error, `Try a post returned a classification (error: ${tryResult.error})`);
+  check(tryResult.lane === "Urgent request", `Try a post lane: "${tryResult.lane}"`);
+  check(
+    tryResult.resultText.includes("Need") && tryResult.resultText.includes("Place") &&
+      tryResult.resultText.includes("Contact") && tryResult.resultText.includes("Board (human review)"),
+    "Try a post shows extracted fields and routing decision",
+  );
+  check(tryResult.reason.length > 0, `Try a post shows a reason: "${tryResult.reason}"`);
+  check(tryResult.model.length > 0, `Try a post shows the model Auto chose: "${tryResult.model}"`);
+  check(/\d+(\.\d+)? (ms|s)/.test(tryResult.latency), `Try a post shows latency: "${tryResult.latency}"`);
+  await page.screenshot({ path: path.join(SHOTS, "10_try_result.png") });
+} else {
+  console.log("SKIP: /api/try not present on this target (static file server without serverless functions)");
+}
+
 // ---------------------------------------------------------------- console errors
 check(consoleErrors.length === 0, `no console errors (${consoleErrors.length})`);
 if (consoleErrors.length) console.log("console errors:", consoleErrors);

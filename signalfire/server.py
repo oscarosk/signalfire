@@ -271,6 +271,16 @@ def specific_stats() -> dict[str, Any] | None:
     }
 
 
+@app.get("/api/quiz")
+def api_quiz() -> JSONResponse:
+    from signalfire.quiz import build_quiz
+
+    try:
+        return JSONResponse(build_quiz())
+    except FileNotFoundError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=503)
+
+
 @app.get("/api/summary")
 def api_summary() -> JSONResponse:
     benchmark = (
@@ -390,6 +400,14 @@ if DIST.exists():
     @app.get("/")
     def index() -> FileResponse:
         return FileResponse(DIST / "index.html")
+
+    @app.get("/you-vs-signalfire.html")
+    def you_vs() -> FileResponse:
+        return FileResponse(DIST / "you-vs-signalfire.html")
+
+    @app.get("/try.html")
+    def try_post() -> FileResponse:
+        return FileResponse(DIST / "try.html")
 else:  # pragma: no cover - dev mode uses the Vite dev server proxy
     @app.get("/")
     def index() -> JSONResponse:

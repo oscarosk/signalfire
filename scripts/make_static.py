@@ -70,6 +70,8 @@ def build_frontend() -> None:
 
 
 def write_data(events: list[dict[str, Any]]) -> None:
+    from scripts.sync_prompt import OUT_PATH as PROMPT_PATH, build_prompt
+    from signalfire.quiz import build_quiz
     from signalfire.server import specific_stats
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -88,6 +90,24 @@ def write_data(events: list[dict[str, Any]]) -> None:
     (DATA_DIR / "summary.md").write_text(
         summary_md.read_text(encoding="utf-8") if summary_md.exists() else "", encoding="utf-8"
     )
+    # "You vs SignalFire" quiz data (20 posts, 5 truly urgent, fixed seed).
+    quiz = build_quiz()
+    (DATA_DIR / "quiz.json").write_text(
+        json.dumps(quiz, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    print(f"Wrote {DATA_DIR / 'quiz.json'}: {quiz['size']} posts, {quiz['urgent_true']} truly urgent")
+
+    # "Try a post" serverless function + locked prompt (same constants as Python).
+    api_dir = STATIC_DIST / "api"
+    api_dir.mkdir(parents=True, exist_ok=True)
+    prompt = build_prompt()
+    PROMPT_PATH.write_text(json.dumps(prompt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (api_dir / "prompt.json").write_text(
+        json.dumps(prompt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    try_js = ROOT / "serverless" / "try.js"
+    (api_dir / "try.js").write_text(try_js.read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"Wrote {api_dir / 'try.js'} and {api_dir / 'prompt.json'}")
 
     counts = {}
     for ev in events:

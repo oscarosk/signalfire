@@ -9,7 +9,10 @@ Open **<https://signalfire-triage.vercel.app>**.
 3. Click any card to see its full **routing path** (first pass, safety net, escalation, Claude review, final decision, per-call model/tokens/latency).
 4. Press **Report card** for the full-test headline, the same-600 comparison, the Cyclone Idai generalization summary, the Ultra-fast speed numbers and the models Nexus Auto chose.
 
-The page is a static replay: recorded model outputs played in the browser, no server and no model called. The footer carries the HumAID attribution.
+5. From the top bar, open **You vs SignalFire**: mark 20 Kerala test posts urgent or not urgent within 60 seconds and see your calls beside SignalFire's recorded decisions and the human labels (static, no keys).
+6. From the top bar, open **Try a post**: type up to 400 characters and classify it with the locked first pass, safety net and routing through Fireworks Auto (serverless function, Claude reviewer off; 10 tries per IP per hour, 500 a day).
+
+The board page is a static replay: recorded model outputs played in the browser, no server and no model called. The footer carries the HumAID attribution.
 
 ## Option B — run locally
 
