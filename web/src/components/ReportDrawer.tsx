@@ -189,6 +189,48 @@ export default function ReportDrawer({ open, summary, onClose }: Props) {
             </p>
           </section>
 
+          {summary?.routing && (
+            <section data-routing-section>
+              <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">
+                Models Nexus Auto chose — arm A, {summary.routing.messages.toLocaleString()} posts
+              </h3>
+              <table className="w-full text-left text-[13px]">
+                <thead className="text-[12px] text-stone-500">
+                  <tr className="border-b border-stone-200">
+                    <th className="py-1.5 pr-2 font-medium">Stage</th>
+                    <th className="py-1.5 pr-2 font-medium">Calls</th>
+                    <th className="py-1.5 font-medium">Serving model</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      ["First pass (Auto, low effort)", summary.routing.first_pass],
+                      ["Escalation (Auto, high effort)", summary.routing.escalation],
+                      ["Claude reviewer (Anthropic API)", summary.routing.claude_reviewer],
+                    ] as const
+                  ).map(([label, stage]) => (
+                    <tr key={label} className="border-b border-stone-100 align-top">
+                      <td className="py-1.5 pr-2">{label}</td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">{stage.calls.toLocaleString()}</td>
+                      <td className="py-1.5">
+                        {Object.entries(stage.by_model)
+                          .map(([model, count]) => `${model} × ${count.toLocaleString()}`)
+                          .join(" · ")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p data-routing-total className="mt-2 text-[12px] leading-snug text-stone-500">
+                {summary.routing.total_calls.toLocaleString()} calls in total; Claude reviewer{" "}
+                {summary.routing.claude_reviewer.calls.toLocaleString()} calls (
+                {(summary.routing.claude_reviewer.share_of_calls * 100).toFixed(1)}% of calls). First pass and
+                escalation call Nexus Auto (model "auto"); the serving model is the model field Fireworks returns.
+              </p>
+            </section>
+          )}
+
           <section>
             <h3 className="mb-1 text-[13px] font-semibold tracking-wide text-stone-500 uppercase">Notes</h3>
             <ul className="list-disc space-y-1 pl-5 text-[12px] leading-snug text-stone-600">

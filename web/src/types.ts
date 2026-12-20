@@ -138,9 +138,26 @@ export interface SpecificStats {
   board_share: number;
 }
 
+export interface RoutingStage {
+  calls: number;
+  messages: number;
+  by_model: Record<string, number>;
+}
+
+export interface Routing {
+  source: string;
+  messages: number;
+  total_calls: number;
+  first_pass: RoutingStage;
+  escalation: RoutingStage;
+  claude_reviewer: RoutingStage & { share_of_calls: number };
+  notes: string[];
+}
+
 export interface Summary {
   benchmark: Benchmark | null;
   summary_md: string;
   config: Record<string, unknown> | null;
   specific_stats?: SpecificStats | null;
+  routing?: Routing | null;
 }

@@ -33,4 +33,12 @@ results/runs/*
 !results/runs/.gitkeep
 results/bench.log
 results/replay.jsonl
+results/generalization_cache.jsonl
 web/e2e/shots/
+web/static-dist/
+.vercel/
+results/speed_cache.jsonl
+results/speed_raw.jsonl
+
+results/generalization.log
+results/speed.log

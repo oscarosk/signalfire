@@ -20,4 +20,7 @@ for split in train dev test; do
   fetch kerala_floods_2018 "$split"
 done
 
-echo "Done. Files are in $DATA_DIR/kerala_floods_2018"
+# Second disaster for the generalization run (bench/generalize.py): test split only.
+fetch cyclone_idai_2019 test
+
+echo "Done. Files are in $DATA_DIR/kerala_floods_2018 and $DATA_DIR/cyclone_idai_2019"

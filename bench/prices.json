@@ -7,6 +7,13 @@
     "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing"
   },
   "models": {
+    "deepseek-v4p1-flash-1214": {
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "cached_source": "https://docs.fireworks.ai/serverless/pricing (DeepSeek V4.1 Flash 1214, Standard: $0.15 / $0.003 / $0.60 per 1M tokens)",
+      "source": "Fireworks: DeepSeek V4.1 Flash 1214"
+    },
     "deepseek-v4p1-flash-1214-ultrafast": {
       "input": 0.375,
       "output": 1.5,

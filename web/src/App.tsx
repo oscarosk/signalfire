@@ -8,6 +8,11 @@ import ReportDrawer from "./components/ReportDrawer";
 type Status = "idle" | "running" | "paused" | "done";
 type QueueItem = { event: string; data: unknown };
 
+// Static build (vite --mode static): the board plays a pre-recorded event file
+// in the browser and reads summary data from JSON files; no server, no keys.
+const STATIC_MODE = import.meta.env.MODE === "static";
+const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
+
 const SPEEDS = [
   { label: "0.5×", mult: 0.5 },
   { label: "1×", mult: 1 },
@@ -135,6 +140,7 @@ function Lane({ lane, cards, decisions, showLabels, expanded, onToggleExpand, on
 
 export default function App() {
   const [mode, setMode] = useState<"cached" | "live">("cached");
+  const staticRunRef = useRef(0);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [status, setStatus] = useState<Status>("idle");
   const [feed, setFeed] = useState<FeedItem[]>([]);
@@ -165,6 +171,20 @@ export default function App() {
   }, [speedIdx]);
 
   useEffect(() => {
+    if (STATIC_MODE) {
+      Promise.all([
+        fetch(`${DATA_BASE}benchmark.json`).then((r) => r.json()),
+        fetch(`${DATA_BASE}summary.md`).then((r) => r.text()),
+        fetch(`${DATA_BASE}config.json`).then((r) => r.json()),
+        fetch(`${DATA_BASE}specific_stats.json`).then((r) => r.json()),
+        fetch(`${DATA_BASE}routing.json`).then((r) => r.json()),
+      ])
+        .then(([benchmark, summary_md, config, specific_stats, routing]) =>
+          setSummary({ benchmark, summary_md, config, specific_stats, routing }),
+        )
+        .catch(() => {});
+      return;
+    }
     fetch("/api/summary")
       .then((r) => r.json())
       .then(setSummary)
@@ -208,6 +228,21 @@ export default function App() {
     (m: "cached" | "live", mult: number) => {
       stopStream();
       resetState();
+      if (STATIC_MODE) {
+        const run = ++staticRunRef.current;
+        multRef.current = mult;
+        setStatus("running");
+        fetch(`${DATA_BASE}events.json`)
+          .then((r) => r.json())
+          .then((events: QueueItem[]) => {
+            if (staticRunRef.current !== run) return; // superseded by a restart
+            queueRef.current.push(...events);
+          })
+          .catch(() => {
+            if (staticRunRef.current === run) setStatus("idle");
+          });
+        return;
+      }
       const rate = Math.min(500, BASE_RATE * mult);
       const es = new EventSource(`/stream?mode=${m}&rate=${rate}`);
       for (const name of ["message", "card", "counter"]) {
@@ -418,24 +453,35 @@ export default function App() {
           <span className="text-stone-500"> · Kerala floods, August 2018 (replay of real, human-labeled posts)</span>
         </h1>
         <div className="flex shrink-0 items-center gap-2 text-[13px]">
-          <button
-            onClick={onMode}
-            title="Switch between cached replay and live pipeline"
-            className={[
-              "flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium",
-              mode === "cached"
-                ? "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
-                : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100",
-            ].join(" ")}
-          >
+          {STATIC_MODE ? (
             <span
+              data-mode-badge
+              title="Pre-recorded replay; no server and no model calls"
+              className="flex items-center gap-1.5 rounded-full border border-stone-300 bg-stone-50 px-2.5 py-1 font-medium text-stone-700"
+            >
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-stone-400" />
+              Static replay
+            </span>
+          ) : (
+            <button
+              onClick={onMode}
+              title="Switch between cached replay and live pipeline"
               className={[
-                "inline-block h-1.5 w-1.5 rounded-full",
-                mode === "cached" ? "bg-stone-400" : "bg-amber-600",
+                "flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium",
+                mode === "cached"
+                  ? "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                  : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100",
               ].join(" ")}
-            />
-            {mode === "cached" ? "Cached" : "Live"}
-          </button>
+            >
+              <span
+                className={[
+                  "inline-block h-1.5 w-1.5 rounded-full",
+                  mode === "cached" ? "bg-stone-400" : "bg-amber-600",
+                ].join(" ")}
+              />
+              {mode === "cached" ? "Cached" : "Live"}
+            </button>
+          )}
           <label className="flex items-center gap-1 text-stone-500">
             Speed
             <select
@@ -567,6 +613,15 @@ export default function App() {
 
       <DetailPanel card={selected} onClose={() => setSelected(null)} />
       <ReportDrawer open={reportOpen} summary={summary} onClose={() => setReportOpen(false)} />
+      {STATIC_MODE && (
+        <footer
+          data-static-footer
+          className="shrink-0 border-t border-stone-200 bg-white px-4 py-1.5 text-center text-[11px] leading-snug text-stone-500"
+        >
+          Posts from HumAID (Alam et al., 2021), CC BY-NC-SA 4.0. Non-commercial research demo. Replay of
+          recorded model outputs; no model is called on this page.
+        </footer>
+      )}
     </div>
   );
 }

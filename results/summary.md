@@ -32,6 +32,17 @@ Claude reviewer in arm A: 188 calls, estimated $0.3885, changed the category on 
 - **Arm A** costs $1.138 per 1,000 (Claude reviewer $0.246 of that) with median 1334 ms / p95 4051 ms; the reviewer adds about 774 ms at p95.
 - Fireworks cached-input tokens are billed at the published Standard cached-input rate (DeepSeek V4.1 Flash 1214 Ultra-fast $0.0075, Kimi K3.1 Pro Ultra-fast $0.50, GLM 5.3 $0.26 per 1M tokens; https://docs.fireworks.ai/serverless/pricing, checked 2026-12-20); prompt caching is automatic with no write fee. Anthropic cache reads/writes use the published cache rates.
 
+## Second disaster: Cyclone Idai 2019 (generalization)
+
+Event choice: `srilanka_floods_2017` test has only 16 P1 posts (under the 40-post floor), so the South Asian flood or cyclone event with the most P1 posts in test is `cyclone_idai_2019` (779 test posts, 118 true P1). The same locked pipeline (arm A: prompt `cat-v2`, threshold 0.6, routing rule (a), Claude reviewer on) and DeepSeek alone (arm C: `deepseek-v4p1-flash-1214-ultrafast`, one pass) ran on the whole test split, with no tuning, prompt changes or new few-shot examples. Cost figures are estimates from public list prices (`bench/prices.json`).
+
+| arm | method | n | P1 recall | P1 on board | board load | P1 precision | errors | p50 ms | p95 ms | est. $/1k | Claude share |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | full pipeline (locked config) | 779 | 0.890 (105/118) | 0.898 (106/118) | 0.282 | 0.491 | 0 | 1273 | 3634 | 1.084 | 7.7% |
+| C | deepseek-v4p1-flash-1214-ultrafast pinned, one pass | 779 | 0.890 (105/118) | 0.890 (105/118) | 0.263 | 0.517 | 0 | 1097 | 1786 | 0.538 | 0.0% |
+
+Arm A: 1,173 calls (1,083 served by `deepseek-v4p1-flash-1214-ultrafast`, 90 by `claude-sonnet-5-5`); the Claude reviewer changed the category on 3 posts, fixed 0 true P1 and lost 0. Arm C: 779 calls, all served by `deepseek-v4p1-flash-1214-ultrafast`. Full details in `results/generalization.json`; per-message run files are git-ignored.
+
 ## Urgent test posts that did not reach the board in arm A (25)
 
 These are true P1 test messages routed to store in arm A (not used for tuning). `reviewer` marks posts that also went through the Claude reviewer, which agreed with the non-P1 answer.

@@ -121,6 +121,27 @@ await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
 await page.waitForSelector("button");
 await page.screenshot({ path: path.join(SHOTS, "01_initial.png") });
 
+// Static deployment (keyless, no server): detected by the attribution footer.
+const isStatic = await page.evaluate(() => !!document.querySelector("[data-static-footer]"));
+console.log(`target: ${BASE} (${isStatic ? "static" : "server"} mode)`);
+if (isStatic) {
+  const footer = await page.evaluate(
+    () => document.querySelector("[data-static-footer]")?.textContent?.replace(/\s+/g, " ").trim() || "",
+  );
+  const expectedFooter =
+    "Posts from HumAID (Alam et al., 2021), CC BY-NC-SA 4.0. Non-commercial research demo. Replay of recorded model outputs; no model is called on this page.";
+  check(footer === expectedFooter, `static footer attribution text is present and exact`);
+  const headerButtons = await page.evaluate(() =>
+    [...document.querySelectorAll("header button")].map((b) => (b.textContent || "").trim()),
+  );
+  check(
+    !headerButtons.includes("Live") && !headerButtons.includes("Cached"),
+    `Live/Cached mode switch is hidden in static mode (header buttons: ${JSON.stringify(headerButtons)})`,
+  );
+  const badge = await page.evaluate(() => document.querySelector("[data-mode-badge]")?.textContent?.trim());
+  check(badge === "Static replay", `static mode badge reads "${badge}"`);
+}
+
 async function clickHeaderButton(text) {
   return page.evaluate((text) => {
     const btn = [...document.querySelectorAll("header button")].find(
@@ -503,13 +524,27 @@ await clickHeaderButton("Report card");
 await page.waitForFunction(() => !!document.querySelector("[data-panel=report]"), { timeout: 5000 });
 const report = await page.evaluate(async () => {
   const panel = document.querySelector("[data-panel=report]");
-  const summary = await (await fetch("/api/summary")).json();
+  const isStatic = !!document.querySelector("[data-static-footer]");
+  let specificStats;
+  let routing;
+  if (isStatic) {
+    const get = (name) => new URL(`data/${name}`, location.href).href;
+    specificStats = await (await fetch(get("specific_stats.json"))).json();
+    routing = await (await fetch(get("routing.json"))).json();
+  } else {
+    const summary = await (await fetch("/api/summary")).json();
+    specificStats = summary.specific_stats;
+    routing = summary.routing;
+  }
   return {
     text: panel?.textContent || "",
     batchLatency: panel?.querySelector("[data-batch-latency]")?.textContent?.trim(),
     specificNote: panel?.querySelector("[data-specific-note]")?.textContent || "",
     specificCompare: panel?.querySelector("[data-specific-compare]")?.textContent || "",
-    specificStats: summary.specific_stats,
+    routingText: panel?.querySelector("[data-routing-section]")?.textContent || "",
+    routingTotal: panel?.querySelector("[data-routing-total]")?.textContent || "",
+    specificStats,
+    routing,
   };
 });
 check(report.text.includes("Measured on the HumAID Kerala 2018 test split; costs estimated from Fireworks and Anthropic public list prices."),
@@ -537,6 +572,26 @@ check(
     report.specificStats.board_urgent === expectedSpecific.boardUrgent &&
     report.specificStats.board_total === expectedSpecific.boardTotal,
   "/api/summary specific_stats are computed from the replay data and match the replay-derived counts",
+);
+// Routing counts: the serving models Nexus Auto picked (first pass vs
+// escalation) and the Claude calls, from results/routing.json.
+const localRouting = JSON.parse(fs.readFileSync(path.join(ROOT, "results", "routing.json"), "utf8"));
+check(
+  report.routing &&
+    report.routing.first_pass.calls === localRouting.first_pass.calls &&
+    report.routing.escalation.calls === localRouting.escalation.calls &&
+    report.routing.claude_reviewer.calls === localRouting.claude_reviewer.calls,
+  `routing data matches results/routing.json (first ${localRouting.first_pass.calls}, escalation ${localRouting.escalation.calls}, Claude ${localRouting.claude_reviewer.calls})`,
+);
+check(
+  report.routingText.includes("Models Nexus Auto chose") &&
+    report.routingText.includes(`deepseek-v4p1-flash-1214-ultrafast × ${localRouting.first_pass.by_model["deepseek-v4p1-flash-1214-ultrafast"].toLocaleString("en-US")}`) &&
+    report.routingText.includes(`claude-sonnet-5-5 × ${localRouting.claude_reviewer.calls}`),
+  "report drawer shows serving-model routing counts and Claude calls",
+);
+check(
+  report.routingTotal.includes(`${localRouting.total_calls.toLocaleString("en-US")} calls in total`),
+  `report drawer shows routing total ${localRouting.total_calls.toLocaleString("en-US")} calls`,
 );
 await page.screenshot({ path: path.join(SHOTS, "06_report.png") });
 await page.keyboard.press("Escape");

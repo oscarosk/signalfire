@@ -46,6 +46,7 @@ REPLAY_PATH = RESULTS / "replay.jsonl"
 CONFIG_PATH = RESULTS / "config.json"
 BENCHMARK_PATH = RESULTS / "benchmark.json"
 SUMMARY_PATH = RESULTS / "summary.md"
+ROUTING_PATH = RESULTS / "routing.json"
 DIST = ROOT / "web" / "dist"
 
 app = FastAPI(title="SignalFire")
@@ -285,11 +286,17 @@ def api_summary() -> JSONResponse:
         if CONFIG_PATH.exists()
         else None
     )
+    routing = (
+        json.loads(ROUTING_PATH.read_text(encoding="utf-8"))
+        if ROUTING_PATH.exists()
+        else None
+    )
     return JSONResponse({
         "benchmark": benchmark,
         "summary_md": summary_md,
         "config": config,
         "specific_stats": specific_stats(),
+        "routing": routing,
     })
 
 
